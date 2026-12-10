@@ -236,7 +236,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.327"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.328"/>
 </head>
 <body>
 <div id="root">
@@ -475,7 +475,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.327"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.328"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -2663,14 +2663,7 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
                 {includeQuote ? '✓ Include' : '✕ Excluded'}
               </button>
             </div>
-            {includeQuote && (
-              <iframe
-                sandbox=""
-                srcDoc={`<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;padding:8px 16px;font-family:-apple-system,system-ui,sans-serif;font-size:13px;color:#333;line-height:1.4;}img{max-width:100%;height:auto;}a{color:#4f46e5;}</style></head><body>${replyTo.bodyHtml}</body></html>`}
-                style={{width:'100%',height:isMobile?280:400,border:'none',display:'block'}}
-                title="Original message preview"
-              />
-            )}
+            {includeQuote && <QuotePreviewFrame html={replyTo.bodyHtml} height={isMobile?280:400}/>}
           </div>
         </div>
       ) : (
@@ -3943,14 +3936,276 @@ function AttachmentPreviewModal({messageId, attachment, attachments, onClose, on
   return ReactDOM.createPortal(modal, document.body);
 }
 
+// ─── Mail HTML in dark mode (v0.0.328) ────────────────────────────────────
+// Mail HTML is written for a white page. In dark mode the frame used to sit
+// on the dark card with the mail's own (or our default) dark text: barely
+// readable. Now, once the frame's document is parsed and before it is
+// shown, one of two looks is picked, much like Apple Mail does:
+//   • designed mail (big coloured areas or background images: newsletters,
+//     receipts, invitations) keeps its own design, on a white sheet;
+//   • everything else (personal mail from Gmail, Apple Mail, Outlook,
+//     Convooz itself) turns dark like a plain-text mail: white and light
+//     grey backgrounds drop away and every text colour that would be hard
+//     to read on the dark card is lightened, keeping its hue and its weight
+//     next to the other text. Images get a white plate, so a logo with dark
+//     ink on a transparent background stays visible.
+// The mail's own prefers-color-scheme rules are pinned to light in every
+// case, so the outcome no longer depends on how each browser evaluates
+// that query inside an iframe.
+function usePrefersDark() {
+  const query = '(prefers-color-scheme: dark)';
+  const [dark, setDark] = useState(() => !!window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return;
+    const onChange = () => setDark(mq.matches);
+    onChange();
+    if (mq.addEventListener) mq.addEventListener('change', onChange); else mq.addListener(onChange);
+    return () => { if (mq.removeEventListener) mq.removeEventListener('change', onChange); else mq.removeListener(onChange); };
+  }, []);
+  return dark;
+}
+
+const MAIL_DARK_CANVAS = [26, 27, 33];    // --bg-card in dark mode (#1a1b21)
+const MAIL_DARK_TEXT = [212, 212, 216];   // --text-secondary in dark mode (#d4d4d8)
+let mailFrameSeq = 0;
+
+// srcdoc for a sandboxed mail frame. The token lets the theming below tell
+// this document from the one the frame showed before.
+function mailFrameDoc(html, css) {
+  const token = String(++mailFrameSeq);
+  const pinned = String(html || '')
+    .replace(/\(\s*prefers-color-scheme\s*:\s*dark\s*\)/gi, '(max-width: 0px)')
+    .replace(/\(\s*prefers-color-scheme\s*:\s*light\s*\)/gi, '(min-width: 0px)');
+  const srcDoc = `<!doctype html>
+<html data-cz="${token}" style="color-scheme: light !important"><head><base target="_blank"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=yes, maximum-scale=5">
+<style>
+${css}
+  :where(html.cz-dark) body { color: #d4d4d8; }
+  :where(html.cz-dark) a { color: #818cf8; }
+  :where(html.cz-dark) blockquote { border-left-color: #3f3f46; color: #a1a1aa; }
+</style>
+</head><body>${pinned}</body></html>`;
+  return { srcDoc, token };
+}
+
+function czRgba(value) {
+  const m = /^rgba?\(([^)]*)\)$/.exec(String(value || '').trim());
+  if (!m) return null;
+  const p = m[1].split(/[\s,/]+/).filter(Boolean).map(parseFloat);
+  if (p.length < 3 || p.some(n => isNaN(n))) return null;
+  return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+}
+function czLin(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+function czLum(c) { return 0.2126 * czLin(c[0]) + 0.7152 * czLin(c[1]) + 0.0722 * czLin(c[2]); }
+function czContrast(a, b) { const x = czLum(a), y = czLum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function czOver(fg, bg) { const a = fg.length > 3 ? fg[3] : 1; return [0, 1, 2].map(i => fg[i] * a + bg[i] * (1 - a)); }
+function czChroma(c) { return (Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2])) / 255; }
+// White, off-white, light grey: the sender's paper rather than a colour.
+function czIsSheet(c) { return czLum(c) >= 0.8 && czChroma(c) < 0.12; }
+function czCss(c) { return `rgb(${c.slice(0, 3).map(v => Math.round(v)).join(', ')})`; }
+function czHsl(c) {
+  const r = c[0] / 255, g = c[1] / 255, b = c[2] / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min, s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
+}
+function czFromHsl(h, s, l) {
+  if (!s) return [l * 255, l * 255, l * 255];
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  return [f(h + 1 / 3) * 255, f(h) * 255, f(h - 1 / 3) * 255];
+}
+// A text colour made for white, lightened for the dark card: same hue, and
+// the contrast it had on white, between 4.5:1 and that of our own body text.
+function czLighten(c) {
+  const ceiling = czContrast(MAIL_DARK_TEXT, MAIL_DARK_CANVAS);
+  const want = Math.min(Math.max(1.05 / (czLum(c) + 0.05), 4.5), ceiling);
+  const target = want * (czLum(MAIL_DARK_CANVAS) + 0.05) - 0.05;
+  const [h, s] = czHsl(c);
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 20; i++) {
+    const mid = (lo + hi) / 2;
+    if (czLum(czFromHsl(h, s, mid)) < target) lo = mid; else hi = mid;
+  }
+  return czFromHsl(h, s, hi);
+}
+
+// Designed mail: a coloured (not white or light grey) block of some size,
+// a few smaller ones, or a background image.
+function mailLooksDesigned(doc) {
+  const win = doc.defaultView, root = doc.documentElement, body = doc.body;
+  const els = body.getElementsByTagName('*');
+  if (els.length > 6000) return true;
+  const painted = el => {
+    const cs = win.getComputedStyle(el);
+    if (cs.backgroundImage && cs.backgroundImage !== 'none') return true;
+    const bg = czRgba(cs.backgroundColor);
+    return !!bg && bg[3] > 0.1 && !czIsSheet(bg);
+  };
+  if (painted(root) || painted(body)) return true;
+  let blocks = 0;
+  for (const el of els) {
+    if (!painted(el)) continue;
+    const r = el.getBoundingClientRect(), area = r.width * r.height;
+    if (area >= 15000) return true;
+    if (area >= 4000 && ++blocks >= 3) return true;
+  }
+  return false;
+}
+
+// The dark look for everything that isn't designed mail. All reads first,
+// then all writes, so the document is styled once.
+function darkenMailDoc(doc) {
+  const win = doc.defaultView, root = doc.documentElement, body = doc.body;
+  const writes = [];
+  const rootBg = czRgba(win.getComputedStyle(root).backgroundColor);
+  if (rootBg && rootBg[3] > 0) writes.push([root, 'background-color', 'transparent']);
+  // paper: what the sender had under text that now sits on the dark card.
+  const canvas = { c: MAIL_DARK_CANVAS, canvas: true, paper: [255, 255, 255] };
+  const eff = new Map();
+  const hasText = el => { for (const n of el.childNodes) if (n.nodeType === 3 && n.data.trim()) return true; return false; };
+  for (const el of [body, ...body.getElementsByTagName('*')]) {
+    const cs = win.getComputedStyle(el);
+    const parent = eff.get(el.parentElement) || canvas;
+    let here = parent;
+    if (cs.backgroundImage && cs.backgroundImage !== 'none') {
+      here = { c: null, canvas: false };          // an image behind it: left as the sender made it
+    } else {
+      const bg = czRgba(cs.backgroundColor);
+      if (bg && bg[3] > 0) {
+        if (parent.canvas && czIsSheet(bg)) {
+          writes.push([el, 'background-color', el === body || czLum(bg) >= 0.96 ? 'transparent' : 'rgba(255, 255, 255, 0.05)']);
+          here = { ...parent, paper: czOver(bg, parent.paper) };
+        } else {
+          here = { c: parent.c ? czOver(bg, parent.c) : (bg[3] >= 1 ? bg : null), canvas: false };
+        }
+      }
+    }
+    eff.set(el, here);
+    // Every element with text gets its colour pinned, lightened or not, so
+    // a change on its parent can't reach it through inheritance.
+    if (hasText(el)) {
+      const fg = czRgba(cs.color);
+      if (fg && here.canvas) {
+        const c = czOver(fg, MAIL_DARK_CANVAS);
+        // White on white was hidden on purpose (preheaders, spacers); it
+        // stays hidden instead of lighting up on the dark card.
+        const hidden = fg[3] < 0.1 || czContrast(czOver(fg, here.paper), here.paper) < 1.25;
+        writes.push([el, 'color', hidden ? 'rgba(0, 0, 0, 0)' : czContrast(c, MAIL_DARK_CANVAS) < 4.5 ? czCss(czLighten(c)) : cs.color]);
+      } else if (fg && here.c) {
+        const c = czOver(fg, here.c);
+        writes.push([el, 'color', czContrast(c, here.c) >= 3 ? cs.color : czLum(here.c) > 0.18 ? '#111827' : '#f9fafb']);
+      } else if (fg) {
+        writes.push([el, 'color', cs.color]);
+      }
+    }
+    if (here.canvas) {
+      // Grey and black rules and quote bars: a quiet line on the dark card.
+      for (const side of ['top', 'right', 'bottom', 'left']) {
+        if (cs.getPropertyValue(`border-${side}-style`) === 'none' || !parseFloat(cs.getPropertyValue(`border-${side}-width`))) continue;
+        const bc = czRgba(cs.getPropertyValue(`border-${side}-color`));
+        if (bc && bc[3] > 0 && czChroma(bc) < 0.15) writes.push([el, `border-${side}-color`, 'rgba(255, 255, 255, 0.16)']);
+      }
+      if (el.tagName === 'IMG') {
+        // Not on emoji, icons, spacers and tracking pixels.
+        const plated = () => Math.min(el.width, el.height) >= 16 && Math.max(el.width, el.height) >= 40;
+        if (!el.complete) el.addEventListener('load', () => { if (plated()) el.style.setProperty('background-color', '#fff', 'important'); }, { once: true });
+        else if (plated()) writes.push([el, 'background-color', '#fff']);
+      }
+    }
+  }
+  for (const [el, prop, value] of writes) el.style.setProperty(prop, value, 'important');
+}
+
+// Themes a mail frame once its document is parsed, hidden until then so the
+// unthemed mail never flashes. Light mode needs nothing: mail is made for it.
+// The white sheet is painted on `sheet` (the frame itself by default), with
+// the given corner radius and padding.
+function useMailFrameTheme(ref, doc, dark, { sheet: sheetRef, radius = 0, padding = '', onThemed } = {}) {
+  const themed = useRef(onThemed);
+  themed.current = onThemed;
+  useLayoutEffect(() => {
+    const iframe = ref.current;
+    if (!iframe) return;
+    const sheet = sheetRef?.current || iframe;
+    sheet.style.removeProperty('background-color');
+    sheet.style.borderRadius = '';
+    sheet.style.padding = '';
+    if (!dark) { iframe.style.visibility = ''; return; }
+    iframe.style.visibility = 'hidden';
+    const started = Date.now();
+    // Checked every frame, and on a timer as well for a page that paints no
+    // frames (in the background, say).
+    let raf = 0, timer = 0, done = false;
+    const tick = () => {
+      if (done) return;
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      let d = null;
+      try { d = iframe.contentDocument; } catch { /* not ours */ }
+      if (d && d.body && d.readyState !== 'loading' && d.documentElement.getAttribute('data-cz') === doc.token) {
+        let look = 'dark';
+        try {
+          if (mailLooksDesigned(d)) {
+            look = 'paper';
+            d.documentElement.classList.add('cz-paper');
+            sheet.style.setProperty('background-color', '#fff', 'important');
+            if (radius) sheet.style.borderRadius = radius + 'px';
+            if (padding) sheet.style.padding = padding;
+          } else {
+            d.documentElement.classList.add('cz-dark');
+            darkenMailDoc(d);
+          }
+        } catch (e) { console.warn('[mail] dark mode', e); }
+        done = true;
+        iframe.style.visibility = '';
+        try { themed.current?.(look); } catch { /* ignore */ }
+        return;
+      }
+      // Never keep a mail hidden for long; a huge one is themed when it's in.
+      const waited = Date.now() - started;
+      if (waited > 4000) iframe.style.visibility = '';
+      if (waited > 30000) { done = true; return; }
+      raf = requestAnimationFrame(tick);
+      timer = setTimeout(tick, 50);
+    };
+    tick();
+    return () => { done = true; cancelAnimationFrame(raf); clearTimeout(timer); };
+  }, [doc.token, dark]);
+}
+
 // ─── HTML message body (sandboxed iframe) ─────────────────────────────────
 // HTML emails are rendered in a sandboxed iframe so any scripts / event
 // handlers / form submissions in the source can't touch our app. We keep
 // allow-same-origin so the onLoad handler can read contentDocument and
 // resize the iframe to fit its content, and allow-popups so link clicks
 // can open in a new tab without being trapped in the sandbox.
+const MAIL_BODY_CSS = `
+  html, body { margin:0; padding:0; overflow: hidden; }
+  /* overflow-wrap:anywhere beats break-word for purely unbroken runs like
+     signature divider lines (———————…) or long URLs — break-word only breaks
+     at a last-resort point and can still overflow in some engines. */
+  body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:#374151; word-break: break-word; overflow-wrap: anywhere; }
+  img, video, iframe { max-width: 100%; height: auto; }
+  table { max-width: 100%; }
+  a { color: #4f46e5; overflow-wrap: anywhere; }
+  blockquote { margin: 0.5em 0; padding-left: 0.75em; border-left: 3px solid #e5e7eb; color: #6b7280; }
+  pre, code { white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; }`;
 function HtmlMessageBody({html}) {
   const ref = useRef(null);
+  const sheetRef = useRef(null);
+  const dark = usePrefersDark();
+  // A new document per theme as well: the dark look is written into it.
+  const doc = useMemo(() => mailFrameDoc(html, MAIL_BODY_CSS), [html, dark]);
+  useMailFrameTheme(ref, doc, dark, { sheet: sheetRef, radius: 8, padding: '12px 14px', onThemed: look => {
+    // A white sheet shouldn't be taller than the mail on it.
+    if (ref.current) ref.current.style.minHeight = look === 'paper' ? '0px' : '200px';
+    try { fit(); } catch { /* ignore */ }
+  } });
   // After load: measure content width. If wider than the iframe viewport
   // (classic 600px-table newsletter on a 375px phone), scale the body down
   // uniformly so the user can read without a horizontal-scroll tax.
@@ -3965,13 +4220,17 @@ function HtmlMessageBody({html}) {
     body.style.width = '';
     const contentWidth = Math.max(body.scrollWidth, doc.documentElement.scrollWidth);
     const iframeWidth  = iframe.clientWidth || iframe.offsetWidth;
+    // The white sheet of dark mode has padding of its own all round.
+    const below = doc.documentElement.classList.contains('cz-paper') ? 0 : 24;
+    // (body has overflow:hidden, so its scrollHeight includes the margins
+    // of what's in it; the 24 is breathing room, not a correction.)
     if (iframeWidth > 0 && contentWidth > iframeWidth + 2) {
       const scale = iframeWidth / contentWidth;
       body.style.width = contentWidth + 'px';
       body.style.transform = `scale(${scale})`;
-      iframe.style.height = (body.scrollHeight * scale + 24) + 'px';
+      iframe.style.height = (body.scrollHeight * scale + below) + 'px';
     } else {
-      iframe.style.height = (body.scrollHeight + 24) + 'px';
+      iframe.style.height = (body.scrollHeight + below) + 'px';
     }
   }
   function onLoad() { try { fit(); } catch { /* ignore cross-origin */ } }
@@ -3983,34 +4242,44 @@ function HtmlMessageBody({html}) {
     obs.observe(iframe);
     return () => obs.disconnect();
   }, []);
-  // <base target="_blank"> makes every link open in a new tab instead of
-  // hijacking the iframe. A tiny default stylesheet keeps things readable
-  // when the source has no CSS of its own.
-  const srcDoc = `<!doctype html>
-<html><head><base target="_blank"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=yes, maximum-scale=5">
-<style>
-  html, body { margin:0; padding:0; overflow: hidden; }
-  /* overflow-wrap:anywhere beats break-word for purely unbroken runs like
-     signature divider lines (———————…) or long URLs — break-word only breaks
-     at a last-resort point and can still overflow in some engines. */
-  body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:#374151; word-break: break-word; overflow-wrap: anywhere; }
-  img, video, iframe { max-width: 100%; height: auto; }
-  table { max-width: 100%; }
-  a { color: #4f46e5; overflow-wrap: anywhere; }
-  blockquote { margin: 0.5em 0; padding-left: 0.75em; border-left: 3px solid #e5e7eb; color: #6b7280; }
-  pre, code { white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; }
-</style>
-</head><body>${html}</body></html>`;
+  // <base target="_blank"> (in mailFrameDoc) makes every link open in a new
+  // tab instead of hijacking the iframe; MAIL_BODY_CSS keeps things
+  // readable when the source has no CSS of its own. No background of its
+  // own: in light mode the white card shows through, in dark mode the
+  // theming decides (the white sheet goes on the wrapper, so fit() keeps
+  // measuring the frame alone).
+  return (
+    <div ref={sheetRef}>
+      <iframe ref={ref}
+        title="Message body"
+        className="w-full border-0"
+        sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+        srcDoc={doc.srcDoc}
+        onLoad={onLoad}
+        scrolling="no"
+        style={{minHeight: dark ? undefined : 200, display:'block'}}/>
+    </div>
+  );
+}
+
+// The original under a rich reply in the composer: the same mail frame and
+// dark mode, at a fixed height that scrolls. Same-origin only so the
+// theming can reach it; scripts stay off.
+const QUOTE_PREVIEW_CSS = `
+  html,body{margin:0;padding:8px 16px;font-family:-apple-system,system-ui,sans-serif;font-size:13px;color:#333;line-height:1.4;}
+  img{max-width:100%;height:auto;}
+  a{color:#4f46e5;}`;
+function QuotePreviewFrame({html, height}) {
+  const ref = useRef(null);
+  const dark = usePrefersDark();
+  const doc = useMemo(() => mailFrameDoc(html, QUOTE_PREVIEW_CSS), [html, dark]);
+  useMailFrameTheme(ref, doc, dark);
   return (
     <iframe ref={ref}
-      title="Message body"
-      className="w-full border-0 bg-white"
-      sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-      srcDoc={srcDoc}
-      onLoad={onLoad}
-      scrolling="no"
-      style={{minHeight:200, display:'block'}}/>
+      sandbox="allow-same-origin"
+      srcDoc={doc.srcDoc}
+      style={{width:'100%',height,border:'none',display:'block'}}
+      title="Original message preview"/>
   );
 }
 
@@ -4551,7 +4820,7 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
         {(showAmberBanner||showBlueBanner)&&<div ref={alertSentinelRef} style={{height:1}}/>}
       </div>
 
-      <div className="px-5 py-4 text-sm text-gray-700 leading-relaxed" style={{wordBreak:'break-word', overflowWrap:'anywhere'}}>
+      <div className="convooz-mail-body px-5 py-4 text-sm text-gray-700 leading-relaxed" style={{wordBreak:'break-word', overflowWrap:'anywhere'}}>
         {(() => {
           // Cache-hydrated messages have body and bodyHtml stripped (cache
           // would otherwise blow the localStorage quota). The /body fetch

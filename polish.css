@@ -190,6 +190,18 @@ input, select, textarea { border-color: var(--input-border) !important; }
   .hover\:bg-gray-200:hover {
     background-color: var(--bg-selected) !important;
   }
+  /* Attachment chips and the like: a light indigo hover turned their
+     light text unreadable. */
+  .hover\:bg-indigo-50:hover {
+    background-color: var(--bg-selected) !important;
+  }
+
+  /* Links in a plain-text mail: indigo-600 is too dark on the dark card
+     (2.7:1); indigo-400 reads at 5.8:1. HTML mail gets the same colour
+     inside its frame (mailFrameDoc). */
+  .convooz-mail-body a.text-indigo-600 {
+    color: #818cf8 !important;
+  }
 
   /* Contact-list tabs (Convo / News / Vendors / Archive). Active state
      uses bg-indigo-50 which renders as a too-bright white-ish blob in
