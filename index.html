@@ -236,7 +236,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.328"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.329"/>
 </head>
 <body>
 <div id="root">
@@ -475,7 +475,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.328"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.329"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -2782,8 +2782,10 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
           className={`${isMobile?'px-2 py-1.5':'px-3 py-1.5'} text-xs rounded bg-gray-100 hover:bg-gray-200 disabled:opacity-50 text-gray-600`}>
           {savingDraft?'Saving…':(draftId?'Save':'Save draft')}
         </button>
+        {/* v0.0.329 — no tooltip: like Send and Save it says what it does,
+            the days sit right next to it, and the first-use dialog explains
+            Revert2me. */}
         <button onClick={()=>handleSendClick(true)} disabled={sending || !to.trim()}
-          title={`Send and arm Revert2Me — if no reply within ${r2mDays} day${r2mDays==1?'':'s'}, this mail resurfaces. 0 = instant.`}
           className={`${isMobile?'px-2 py-1.5':'px-3 py-1.5'} text-xs rounded bg-amber-400 hover:bg-amber-500 disabled:opacity-50 text-white font-medium`}>
           {sending ? 'Sending…' : `Revert2me${Number(r2mDays)===0?' · 0d':''}`}
         </button>
