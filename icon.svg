@@ -1,10 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="115" fill="#1f6fe0"/>
-  <g fill="none" stroke="#ffffff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="108" y="148" width="296" height="216" rx="24" fill="#ffffff" stroke="none" opacity="0.15"/>
-    <path d="M132 196 L256 296 L380 196" fill="none"/>
-    <path d="M132 340 L204 268"/>
-    <path d="M380 340 L308 268"/>
-    <rect x="108" y="148" width="296" height="216" rx="24"/>
-  </g>
+<defs>
+<linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#3d8bff"/>
+<stop offset="1" stop-color="#1558bd"/>
+</linearGradient>
+</defs>
+<rect width="512" height="512" rx="115" fill="url(#g1)"/>
+<path d="M80 240L234 122a36 36 0 0 1 44 0l154 118v150H80z" fill="#8fbeff"/>
+<path d="M158 70h196a32 32 0 0 1 32 32v288H126V102a32 32 0 0 1 32-32z" fill="#fff"/>
+<g>
+<path d="M174 94h98a26 26 0 0 1 26 26v24a26 26 0 0 1-26 26H195.9l-24.548000000000002 20.672000000000004c-5 4-11 1-11-5V163.5a26 26 0 0 1-12.352-19.5V120a26 26 0 0 1 26-26z" fill="#1f6fe0" />
+</g>
+<g transform="translate(578 0) scale(-1 1)">
+<path d="M240 196h98a26 26 0 0 1 26 26v24a26 26 0 0 1-26 26H261.9l-24.548000000000002 20.672000000000004c-5 4-11 1-11-5V265.5a26 26 0 0 1-12.352-19.5V222a26 26 0 0 1 26-26z" fill="#ffb629" />
+</g>
+<path d="M80 244l154 116a36 36 0 0 0 44 0l154-116v146a46 46 0 0 1-46 46H126a46 46 0 0 1-46-46z" fill="#d6e6ff"/>
 </svg>
