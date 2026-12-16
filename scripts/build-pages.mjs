@@ -13,7 +13,8 @@
 //     into TDZ crashes.)
 //   - Tailwind utilities → static tailwind.css, same v3.4.17 the Play
 //     CDN serves, linked right after polish.css where the Play CDN
-//     appended its <style> — so the cascade is unchanged
+//     appended its <style> — so the cascade is unchanged. The app's own
+//     palette comes from the tailwind.config block in index.html
 //   - React 18.3.1 development UMD → production UMD
 //
 // Every rewrite asserts it matched exactly once; any surprise fails the
@@ -85,24 +86,30 @@ await writeFile(join(OUT, 'app.js.map'), JSON.stringify(compiled.map));
 // markup) and emits only the utilities that actually occur. Deliberately
 // not --minify: cssnano merges and splits rules, while the unminified
 // output matches the Play CDN's rule for rule (gzip makes up the size).
+const twConfig = html.match(/<script type="module">\s*tailwind\.config = (\{[\s\S]*?\});\s*<\/script>/);
+if (!twConfig) fail('tailwind.config block not found in index.html');
 const twInput = join(OUT, '.tailwind-input.css');
+const twConfigFile = join(OUT, '.tailwind-config.cjs');
 await writeFile(twInput, '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n');
+await writeFile(twConfigFile, `module.exports = ${twConfig[1]};\n`);
 execFileSync(join(ROOT, 'node_modules', '.bin', 'tailwindcss'),
-  ['-i', twInput, '-o', join(OUT, 'tailwind.css'), '--content', join(ROOT, 'index.html')],
+  ['-c', twConfigFile, '-i', twInput, '-o', join(OUT, 'tailwind.css'), '--content', join(ROOT, 'index.html')],
   { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
 await rm(twInput);
+await rm(twConfigFile);
 
 // The JSX block goes first: its srcDoc templates contain "</head>" and
 // CDN-looking strings that must not trip the replaceOnce checks below.
 let out = html.replace(BABEL_BLOCK, () => `<script defer src="app.js?v=${appVersion}"></script>`);
 out = replaceOnce(out, '<script defer src="https://cdn.tailwindcss.com"></script>', '', 'Tailwind Play CDN tag');
+out = replaceOnce(out, twConfig[0], '', 'tailwind.config block');
 out = replaceOnce(out, '<script defer src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>', '', 'Babel standalone tag');
 out = replaceOnce(out, 'https://unpkg.com/react@18/umd/react.development.js',
   'https://unpkg.com/react@18.3.1/umd/react.production.min.js', 'React UMD');
 out = replaceOnce(out, 'https://unpkg.com/react-dom@18/umd/react-dom.development.js',
   'https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js', 'ReactDOM UMD');
 out = replaceOnce(out, '</head>', `  <link rel="stylesheet" href="tailwind.css?v=${appVersion}"/>\n</head>`, '</head>');
-for (const leftover of ['type="text/babel"', 'babel.min.js', 'cdn.tailwindcss.com', '.development.js']) {
+for (const leftover of ['type="text/babel"', 'babel.min.js', 'cdn.tailwindcss.com', 'tailwind.config =', '.development.js']) {
   if (out.includes(leftover)) fail(`built index.html still contains ${leftover}`);
 }
 await writeFile(join(OUT, 'index.html'), out);

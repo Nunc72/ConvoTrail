@@ -18,18 +18,20 @@
   <meta http-equiv="Expires" content="0"/>
   <!-- PWA -->
   <link rel="manifest" href="manifest.json"/>
-  <meta name="theme-color" content="#6366f1"/>
-  <!-- iOS "Add to Home Screen" -->
+  <meta name="theme-color" content="#1f6fe0"/>
+  <!-- iOS "Add to Home Screen". The ?v= on the icons here and in
+       manifest.json goes up when the icon itself changes: browsers keep an
+       icon by its address. -->
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <meta name="apple-mobile-web-app-title" content="Convooz"/>
   <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
-  <link rel="apple-touch-icon" href="apple-touch-icon-180.png"/>
-  <link rel="apple-touch-icon" sizes="152x152" href="apple-touch-icon-152.png"/>
-  <link rel="apple-touch-icon" sizes="167x167" href="apple-touch-icon-167.png"/>
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-180.png"/>
-  <link rel="apple-touch-icon-precomposed" href="apple-touch-icon-180.png"/>
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png"/>
-  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png"/>
+  <link rel="apple-touch-icon" href="apple-touch-icon-180.png?v=2"/>
+  <link rel="apple-touch-icon" sizes="152x152" href="apple-touch-icon-152.png?v=2"/>
+  <link rel="apple-touch-icon" sizes="167x167" href="apple-touch-icon-167.png?v=2"/>
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-180.png?v=2"/>
+  <link rel="apple-touch-icon-precomposed" href="apple-touch-icon-180.png?v=2"/>
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=2"/>
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png?v=2"/>
   <!-- Pre-redirect: runs before the React bundles even start downloading,
        so an iOS PWA that opens a cached older HTML jumps to ?v=<latest>
        within ~200 ms instead of after the 5 s React boot. The redirect URL
@@ -80,6 +82,19 @@
        bootloader inside #root) only paint AFTER all five CDN bundles have
        loaded — which is the entire ~5s the user is staring at white. -->
   <script defer src="https://cdn.tailwindcss.com"></script>
+  <!-- v0.0.331 — the app's own colour, the blue of Verlocidad (#1f6fe0), as
+       primary-*. type="module" because that also waits for the deferred tag
+       above. build-pages.mjs feeds this same block to the Tailwind CLI. A
+       few places can't use a class and repeat these values: the styles
+       below, polish.css, and the mail frames and style props in the code. -->
+  <script type="module">
+    tailwind.config = {
+      theme: { extend: { colors: { primary: {
+        50: '#e8f0fd', 100: '#d6e4fb', 200: '#b3d0fb', 300: '#85b2f8', 400: '#5ea0ff',
+        500: '#1f6fe0', 600: '#1f6fe0', 700: '#1a5cbe', 800: '#154c9e',
+      } } } },
+    };
+  </script>
   <script defer src="https://unpkg.com/react@18/umd/react.development.js"></script>
   <script defer src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
   <!-- v0.0.286 — pinned to 7.x. unpkg's bare /@babel/standalone redirect
@@ -145,9 +160,9 @@
     .scroll::-webkit-scrollbar { width: 4px; }
     .scroll::-webkit-scrollbar-thumb { background: #ccc; border-radius: 2px; }
     .col-divider { width: 5px; flex-shrink: 0; cursor: col-resize; background: #e5e7eb; transition: background 0.15s; }
-    .col-divider:hover, .col-divider.active { background: #6366f1; }
+    .col-divider:hover, .col-divider.active { background: #1f6fe0; }
     .row-divider { height: 28px; flex-shrink: 0; cursor: row-resize; background: #f8fafc; border-top: 1px solid #e5e7eb; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; padding: 0 12px; gap: 8px; user-select: none; }
-    .row-divider:hover { background: #eef2ff; }
+    .row-divider:hover { background: #e8f0fd; }
     @keyframes msgFadeOut { from{opacity:1} to{opacity:0} }
     .msg-fade-out { animation: msgFadeOut 3s ease forwards; }
     .msg-fade-out-fast { animation: msgFadeOut 0.4s ease forwards; }
@@ -155,7 +170,7 @@
     .msg-slide-in { animation: msgSlideIn 1.5s ease forwards; }
     @keyframes msgSlideOut { from{opacity:1;transform:translateY(0)} to{opacity:0;transform:translateY(20px)} }
     .msg-slide-out { animation: msgSlideOut 0.3s ease forwards; }
-    .row-divider.active { background: #eef2ff; border-color: #6366f1; }
+    .row-divider.active { background: #e8f0fd; border-color: #1f6fe0; }
     .no-select { user-select: none; }
     /* v0.0.323 — the mail action bar keeps every button in view: when
        column 3 is too narrow for the labels, they drop and the icons
@@ -180,9 +195,9 @@
        for the mail's images or a Home Screen app makes its PDF. */
     .convooz-print-busy { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15,23,42,0.35); }
     .convooz-print-busy > div { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; background: var(--bg-card, #fff); color: var(--text-primary, #111827); box-shadow: 0 10px 40px rgba(0,0,0,0.25); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    .convooz-print-busy .spin { flex: none; width: 18px; height: 18px; border: 2px solid rgba(99, 102, 241, 0.2); border-top-color: #6366f1; border-radius: 50%; animation: bootloader-spin 0.8s linear infinite; }
-    .convooz-print-busy button { padding: 6px 12px; border: 0; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; background: var(--bg-selected, #eef2ff); color: var(--text-secondary, #374151); }
-    .convooz-print-busy button.primary { background: #4f46e5; color: #fff; }
+    .convooz-print-busy .spin { flex: none; width: 18px; height: 18px; border: 2px solid rgba(31, 111, 224, 0.2); border-top-color: #1f6fe0; border-radius: 50%; animation: bootloader-spin 0.8s linear infinite; }
+    .convooz-print-busy button { padding: 6px 12px; border: 0; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; background: var(--bg-selected, #e8f0fd); color: var(--text-secondary, #374151); }
+    .convooz-print-busy button.primary { background: #1f6fe0; color: #fff; }
     .tag-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; font-size: 0.65rem; font-weight: 600; background: #f1f5f9; color: #64748b; }
     /* Prevent iOS auto-zoom on input focus: Safari only zooms when font-size < 16px.
        Apply 16px on mobile only so desktop keeps compact sizing. */
@@ -207,14 +222,14 @@
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       gap: 18px;
       background: #ffffff;
-      color: #6366f1;
+      color: #1f6fe0;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     }
     .bootloader-logo { font-weight: 700; font-size: 22px; letter-spacing: -0.02em; }
     .bootloader-spinner {
       width: 32px; height: 32px;
-      border: 3px solid rgba(99, 102, 241, 0.15);
-      border-top-color: #6366f1;
+      border: 3px solid rgba(31, 111, 224, 0.15);
+      border-top-color: #1f6fe0;
       border-radius: 50%;
       animation: bootloader-spin 0.8s linear infinite;
     }
@@ -225,10 +240,10 @@
        so there's no white flash before the app's stylesheet loads. */
     @media (prefers-color-scheme: dark) {
       html, body { background: #0f1115; }
-      .bootloader { background: #0f1115; color: #818cf8; }
+      .bootloader { background: #0f1115; color: #5ea0ff; }
       .bootloader-spinner {
-        border-color: rgba(129, 140, 248, 0.18);
-        border-top-color: #818cf8;
+        border-color: rgba(94, 160, 255, 0.18);
+        border-top-color: #5ea0ff;
       }
     }
   </style>
@@ -236,7 +251,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.330"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.331"/>
 </head>
 <body>
 <div id="root">
@@ -475,7 +490,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.330"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.331"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -1003,12 +1018,12 @@ function TagPicker({current=[], suggestions=[], onAdd, onRemove}) {
       {open && (
         <div className="absolute left-0 top-full mt-1 z-50 bg-white border border-gray-200 rounded-lg shadow-lg min-w-[180px] overflow-hidden">
           {filtered.length>0 && filtered.map(t=>(
-            <button key={t} onClick={()=>submit(t)} className="w-full text-left px-3 py-1.5 hover:bg-indigo-50 flex items-center gap-1.5">
+            <button key={t} onClick={()=>submit(t)} className="w-full text-left px-3 py-1.5 hover:bg-primary-50 flex items-center gap-1.5">
               <TagChip tag={t}/>
             </button>
           ))}
           {input.trim() && !suggestions.includes(input.trim()) && (
-            <button onClick={()=>submit(input.trim())} className="w-full text-left px-3 py-1.5 hover:bg-indigo-50 text-xs text-indigo-600 border-t border-gray-100">
+            <button onClick={()=>submit(input.trim())} className="w-full text-left px-3 py-1.5 hover:bg-primary-50 text-xs text-primary-600 border-t border-gray-100">
               + Create "<strong>{input.trim()}</strong>"
             </button>
           )}
@@ -1426,7 +1441,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, macAccounts]);
 
-  const macInputCls = "w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-indigo-400";
+  const macInputCls = "w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-primary-400";
 
   function renderMacList() {
     return (
@@ -1437,14 +1452,14 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
           const label = a.display_name || a.email;
           return (
             <button key={a.id} onClick={()=>macSelectAccount(a)}
-              className={`w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors truncate ${macSelectedId===a.id?'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200':'text-gray-600 hover:bg-gray-100 border border-transparent'}`}>
+              className={`w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors truncate ${macSelectedId===a.id?'bg-primary-50 text-primary-700 font-semibold border border-primary-200':'text-gray-600 hover:bg-gray-100 border border-transparent'}`}>
               <div className="truncate">{label}</div>
               {label !== a.email && <div className="text-[10px] text-gray-400 truncate">{a.email}</div>}
             </button>
           );
         })}
         <button onClick={macStartNew}
-          className={`mt-1 w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors flex items-center gap-1.5 ${macSelectedId==='new'?'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200':'text-indigo-500 hover:bg-indigo-50 border border-dashed border-indigo-200'}`}>
+          className={`mt-1 w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors flex items-center gap-1.5 ${macSelectedId==='new'?'bg-primary-50 text-primary-700 font-semibold border border-primary-200':'text-primary-500 hover:bg-primary-50 border border-dashed border-primary-200'}`}>
           <PlusIcon size={10}/> Add account
         </button>
       </div>
@@ -1563,7 +1578,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
               <label className="col-span-2 flex items-center gap-2 cursor-pointer pt-1">
                 <input type="checkbox" checked={!!macForm.auto_sync}
                   onChange={e=>macSetField('auto_sync', e.target.checked)}
-                  className="accent-indigo-600"/>
+                  className="accent-primary-600"/>
                 <span className="text-sm text-gray-700">Check this account automatically</span>
                 <span className="text-xs text-gray-400">(off = sync only when you click Sync)</span>
               </label>
@@ -1585,7 +1600,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
         <div className="flex items-center gap-2 pt-2">
           <button onClick={macSave} disabled={macBusy!==null || (isNew && !macFormInfo)}
             title={isNew && !macFormInfo ? 'Test the connection first' : ''}
-            className="px-3 py-1.5 text-xs rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-medium">
+            className="px-3 py-1.5 text-xs rounded-lg bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white font-medium">
             {macBusy==='save' ? 'Saving…' : 'Save'}
           </button>
           <button onClick={macTest} disabled={macBusy!==null}
@@ -1635,7 +1650,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
         <div className="flex-1 overflow-y-auto scroll py-3 gap-0.5">
           {[['profile','Profile'],['accounts','Mail accounts'],['signatures','Signatures']].map(([id,label])=>(
             <button key={id} onClick={()=>goTab(id)}
-              className={`w-full text-left px-4 py-3 text-sm transition-colors flex items-center justify-between ${activeTab===id?'bg-indigo-50 text-indigo-700 font-medium':'text-gray-700 hover:bg-gray-100'}`}>
+              className={`w-full text-left px-4 py-3 text-sm transition-colors flex items-center justify-between ${activeTab===id?'bg-primary-50 text-primary-700 font-medium':'text-gray-700 hover:bg-gray-100'}`}>
               {label}
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <polyline points="9 18 15 12 9 6"/>
@@ -1649,7 +1664,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
     // Panel back-bar
     function BackBar({label, onBack}) {
       return <div className="flex items-center justify-between px-3 py-2 border-b border-gray-200 bg-white flex-shrink-0">
-        <button onClick={onBack} className="flex items-center gap-1 text-sm text-indigo-600 font-medium">
+        <button onClick={onBack} className="flex items-center gap-1 text-sm text-primary-600 font-medium">
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7"/>
           </svg>
@@ -1670,13 +1685,13 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
           {activeTab==='profile'&&(
             <div className="space-y-5">
               <div className="flex items-center gap-4 mb-2">
-                <div className="w-14 h-14 rounded-full flex items-center justify-center text-lg font-bold text-indigo-600"
-                  style={{background:softBg('#6366f1'),border:'2px solid #6366f133'}}>
+                <div className="w-14 h-14 rounded-full flex items-center justify-center text-lg font-bold text-primary-700"
+                  style={{background:softBg('#1f6fe0'),border:'2px solid #1f6fe033'}}>
                   {profileInitials}
                 </div>
                 <div className="min-w-0">
                   <div className="font-semibold text-gray-900 truncate">{profile.name || profile.username || '—'}</div>
-                  {profile.username && <div className="text-xs text-indigo-500 mt-0.5 truncate">@{profile.username}</div>}
+                  {profile.username && <div className="text-xs text-primary-500 mt-0.5 truncate">@{profile.username}</div>}
                 </div>
               </div>
               {[['name','Display name','text',null],['username','Username','text','Shown as @handle in the user menu'],['mobile','Mobile number','tel',null],['recovery','Recovery email address','email','Used for account recovery only. Can be the same address as one of your IMAP accounts.']].map(([f,label,type,hint])=>(
@@ -1687,7 +1702,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                     placeholder={f==='username'?'rik_t':undefined}
                     autoCapitalize={f==='username'?'off':undefined}
                     autoCorrect={f==='username'?'off':undefined}
-                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-indigo-400"/>
+                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-primary-400"/>
                   {hint && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
                 </div>
               ))}
@@ -1696,7 +1711,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                 <div className="flex gap-2">
                   <input type={showPass?"text":"password"} value={profile.pass} onChange={e=>setProfile(p=>({...p,pass:e.target.value}))}
                     placeholder="New password…"
-                    className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-indigo-400"/>
+                    className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-primary-400"/>
                   <button onClick={()=>setShowPass(v=>!v)} className="px-3 py-2 text-xs rounded-lg border border-gray-200 text-gray-500 hover:border-gray-300">{showPass?'Hide':'Show'}</button>
                 </div>
               </div>
@@ -1704,7 +1719,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
               {profileInfo && <div className="px-3 py-2 rounded bg-green-50 text-green-700 text-xs">{profileInfo}</div>}
               <div className="pt-2">
                 <button onClick={handleSaveProfile} disabled={profileBusy}
-                  className="px-5 py-2 text-sm rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-medium">
+                  className="px-5 py-2 text-sm rounded-lg bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white font-medium">
                   {profileBusy?'Saving…':'Save profile'}
                 </button>
               </div>
@@ -1719,7 +1734,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
               {signatures.map(sig=>(
                 <div key={sig.id} className="flex items-center gap-0.5 group">
                   <button onClick={()=>{setSelSigId(sig.id);setMobileSetCol(2);}}
-                    className={`flex-1 min-w-0 text-left px-3 py-2.5 rounded-lg text-sm transition-colors truncate flex items-center justify-between ${selSigId===sig.id?'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200':'text-gray-700 hover:bg-gray-100 border border-transparent'}`}>
+                    className={`flex-1 min-w-0 text-left px-3 py-2.5 rounded-lg text-sm transition-colors truncate flex items-center justify-between ${selSigId===sig.id?'bg-primary-50 text-primary-700 font-semibold border border-primary-200':'text-gray-700 hover:bg-gray-100 border border-transparent'}`}>
                     <span className="truncate">{sig.title||'(untitled)'}</span>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
                   </button>
@@ -1730,7 +1745,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                 </div>
               ))}
               <button onClick={()=>handleSigAdd(2)}
-                className="mt-2 w-full text-left px-3 py-2 rounded-lg text-sm text-indigo-500 hover:bg-indigo-50 border border-dashed border-indigo-200 flex items-center gap-1.5">
+                className="mt-2 w-full text-left px-3 py-2 rounded-lg text-sm text-primary-500 hover:bg-primary-50 border border-dashed border-primary-200 flex items-center gap-1.5">
                 <PlusIcon size={12}/> Add signature
               </button>
             </div>
@@ -1752,14 +1767,14 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                 <input value={selSig.title}
                   onChange={e=>setSignatures(prev=>prev.map(s=>s.id===selSigId?{...s,title:e.target.value}:s))}
                   onBlur={()=>persistSigFields(selSigId)}
-                  className="w-full border border-gray-200 rounded-lg px-2.5 py-2 text-sm outline-none focus:border-indigo-400"/>
+                  className="w-full border border-gray-200 rounded-lg px-2.5 py-2 text-sm outline-none focus:border-primary-400"/>
               </div>
               <div>
                 <div className="text-xs text-gray-400 mb-1">Signature text</div>
                 <textarea value={selSig.body}
                   onChange={e=>setSignatures(prev=>prev.map(s=>s.id===selSigId?{...s,body:e.target.value}:s))}
                   onBlur={()=>persistSigFields(selSigId)}
-                  rows={6} className="w-full border border-gray-200 rounded-lg px-2.5 py-2 text-sm outline-none focus:border-indigo-400 resize-none font-mono"/>
+                  rows={6} className="w-full border border-gray-200 rounded-lg px-2.5 py-2 text-sm outline-none focus:border-primary-400 resize-none font-mono"/>
               </div>
               <div>
                 <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider pb-1 border-b border-gray-100 mb-2">Linked accounts</div>
@@ -1779,7 +1794,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                           const nextAll = {...accountSigs, [acct]: next};
                           setAccountSigs(nextAll);
                           persistSigLinks(selSigId, nextAll);
-                        }} className="accent-indigo-600 flex-shrink-0"/>
+                        }} className="accent-primary-600 flex-shrink-0"/>
                         <span className="text-xs text-gray-700 flex-1 truncate">{acct}</span>
                         {linked&&(
                           <label className="flex items-center gap-1 text-xs text-gray-500 cursor-pointer flex-shrink-0">
@@ -1791,7 +1806,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                               }
                               setAccountSigs(nextAll);
                               persistSigLinks(selSigId, nextAll);
-                            }} className="accent-indigo-600"/>
+                            }} className="accent-primary-600"/>
                             Auto
                           </label>
                         )}
@@ -1828,7 +1843,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
           <div className="px-3 pb-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">Settings</div>
           {[['profile','Profile'],['accounts','Mail accounts'],['signatures','Signatures']].map(([id,label])=>(
             <button key={id} onClick={()=>setActiveTab(id)}
-              className={`text-left px-3 py-2 text-sm rounded-lg mx-1.5 transition-colors ${activeTab===id?'bg-indigo-50 text-indigo-700 font-medium':'text-gray-600 hover:bg-gray-100'}`}>
+              className={`text-left px-3 py-2 text-sm rounded-lg mx-1.5 transition-colors ${activeTab===id?'bg-primary-50 text-primary-700 font-medium':'text-gray-600 hover:bg-gray-100'}`}>
               {label}
             </button>
           ))}
@@ -1845,13 +1860,13 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
             {activeTab==='profile'&&(
               <div className="space-y-5 max-w-sm">
                 <div className="flex items-center gap-4 mb-2">
-                  <div className="w-14 h-14 rounded-full flex items-center justify-center text-lg font-bold text-indigo-600"
-                    style={{background:softBg('#6366f1'),border:'2px solid #6366f133'}}>
+                  <div className="w-14 h-14 rounded-full flex items-center justify-center text-lg font-bold text-primary-700"
+                    style={{background:softBg('#1f6fe0'),border:'2px solid #1f6fe033'}}>
                     {profileInitials}
                   </div>
                   <div className="min-w-0">
                     <div className="font-semibold text-gray-900 truncate">{profile.name || profile.username || '—'}</div>
-                    {profile.username && <div className="text-xs text-indigo-500 mt-0.5 truncate">@{profile.username}</div>}
+                    {profile.username && <div className="text-xs text-primary-500 mt-0.5 truncate">@{profile.username}</div>}
                   </div>
                 </div>
                 {[['name','Display name','text',null],['username','Username','text','Shown as @handle in the user menu'],['mobile','Mobile number','tel',null],['recovery','Recovery email address','email','Used for account recovery only. Can be the same address as one of your IMAP accounts.']].map(([f,label,type,hint])=>(
@@ -1862,7 +1877,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                       placeholder={f==='username'?'rik_t':undefined}
                       autoCapitalize={f==='username'?'off':undefined}
                       autoCorrect={f==='username'?'off':undefined}
-                      className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-indigo-400"/>
+                      className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-primary-400"/>
                     {hint && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
                   </div>
                 ))}
@@ -1871,7 +1886,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                   <div className="flex gap-2">
                     <input type={showPass?"text":"password"} value={profile.pass} onChange={e=>setProfile(p=>({...p,pass:e.target.value}))}
                       placeholder="New password…"
-                      className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-indigo-400"/>
+                      className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-primary-400"/>
                     <button onClick={()=>setShowPass(v=>!v)} className="px-3 py-2 text-xs rounded-lg border border-gray-200 text-gray-500 hover:border-gray-300">{showPass?'Hide':'Show'}</button>
                   </div>
                 </div>
@@ -1879,7 +1894,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                 {profileInfo && <div className="px-3 py-2 rounded bg-green-50 text-green-700 text-xs">{profileInfo}</div>}
                 <div className="pt-2">
                   <button onClick={handleSaveProfile} disabled={profileBusy}
-                    className="px-5 py-2 text-sm rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-medium">
+                    className="px-5 py-2 text-sm rounded-lg bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white font-medium">
                     {profileBusy?'Saving…':'Save profile'}
                   </button>
                 </div>
@@ -1902,7 +1917,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                   {signatures.map(sig=>(
                     <div key={sig.id} className="flex items-center gap-0.5 group">
                       <button onClick={()=>setSelSigId(sig.id)}
-                        className={`flex-1 min-w-0 text-left px-2.5 py-2 rounded-lg text-xs transition-colors truncate ${selSigId===sig.id?'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200':'text-gray-600 hover:bg-gray-100 border border-transparent'}`}>
+                        className={`flex-1 min-w-0 text-left px-2.5 py-2 rounded-lg text-xs transition-colors truncate ${selSigId===sig.id?'bg-primary-50 text-primary-700 font-semibold border border-primary-200':'text-gray-600 hover:bg-gray-100 border border-transparent'}`}>
                         {sig.title||'(untitled)'}
                       </button>
                       {signatures.length>1&&(
@@ -1914,7 +1929,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                     </div>
                   ))}
                   <button onClick={()=>handleSigAdd()}
-                    className="mt-1 w-full text-left px-2 py-1.5 rounded-lg text-xs text-indigo-500 hover:bg-indigo-50 border border-dashed border-indigo-200 flex items-center gap-1.5">
+                    className="mt-1 w-full text-left px-2 py-1.5 rounded-lg text-xs text-primary-500 hover:bg-primary-50 border border-dashed border-primary-200 flex items-center gap-1.5">
                     <PlusIcon size={10}/> Add signature
                   </button>
                 </div>
@@ -1927,14 +1942,14 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                       <input value={selSig.title}
                         onChange={e=>setSignatures(prev=>prev.map(s=>s.id===selSigId?{...s,title:e.target.value}:s))}
                         onBlur={()=>persistSigFields(selSigId)}
-                        className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-indigo-400"/>
+                        className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-primary-400"/>
                     </div>
                     <div>
                       <div className="text-xs text-gray-400 mb-1">Signature text</div>
                       <textarea value={selSig.body}
                         onChange={e=>setSignatures(prev=>prev.map(s=>s.id===selSigId?{...s,body:e.target.value}:s))}
                         onBlur={()=>persistSigFields(selSigId)}
-                        rows={5} className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-indigo-400 resize-none font-mono"/>
+                        rows={5} className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-primary-400 resize-none font-mono"/>
                     </div>
                     <div>
                       <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider pb-1 border-b border-gray-100 mb-3">Linked accounts</div>
@@ -1954,7 +1969,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                                 const nextAll = {...accountSigs, [acct]: next};
                                 setAccountSigs(nextAll);
                                 persistSigLinks(selSigId, nextAll);
-                              }} className="accent-indigo-600 flex-shrink-0 cursor-pointer"/>
+                              }} className="accent-primary-600 flex-shrink-0 cursor-pointer"/>
                               <span className="text-xs text-gray-700 flex-1 truncate">{acct}</span>
                               {linked&&(
                                 <label className="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer select-none flex-shrink-0">
@@ -1968,7 +1983,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
                                     }
                                     setAccountSigs(nextAll);
                                     persistSigLinks(selSigId, nextAll);
-                                  }} className="accent-indigo-600"/>
+                                  }} className="accent-primary-600"/>
                                   Auto-insert
                                 </label>
                               )}
@@ -2197,7 +2212,7 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
         {acMatches.map((item, i) => (
           <button key={item.email} type="button"
             onMouseDown={ev => { ev.preventDefault(); applyAutocomplete(item.email); }}
-            className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2 ${i===acIndex ? 'bg-indigo-50 text-indigo-700' : 'text-gray-700 hover:bg-indigo-50'}`}>
+            className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2 ${i===acIndex ? 'bg-primary-50 text-primary-700' : 'text-gray-700 hover:bg-primary-50'}`}>
             {item.name
               ? <>
                   <span className="truncate font-medium">{item.name}</span>
@@ -2484,8 +2499,8 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
     <div className="flex flex-col h-full bg-white relative"
       onDragEnter={onDragOver} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       {isDragging && (
-        <div className="absolute inset-0 z-40 bg-indigo-500/10 border-4 border-dashed border-indigo-400 flex items-center justify-center pointer-events-none">
-          <div className="px-4 py-2 rounded-lg bg-white shadow-lg text-sm text-indigo-700 font-medium">Drop files to attach</div>
+        <div className="absolute inset-0 z-40 bg-primary-500/10 border-4 border-dashed border-primary-400 flex items-center justify-center pointer-events-none">
+          <div className="px-4 py-2 rounded-lg bg-white shadow-lg text-sm text-primary-700 font-medium">Drop files to attach</div>
         </div>
       )}
       <input ref={fileInputRef} type="file" multiple hidden
@@ -2494,7 +2509,7 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
         <div className="bg-white border-b border-gray-200 flex-shrink-0" style={{zIndex:20}}>
           <div className="flex items-center gap-2 px-3 py-2">
             <button onClick={mobileBack}
-              className="flex items-center gap-1 text-sm text-indigo-600 font-medium py-0.5 truncate min-w-0 flex-1">
+              className="flex items-center gap-1 text-sm text-primary-600 font-medium py-0.5 truncate min-w-0 flex-1">
               <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7"/></svg>
               <span className="truncate">{mobileBackLabel||"Mail"}</span>
             </button>
@@ -2540,7 +2555,7 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
                 onBlur={()=>setTimeout(()=>setAcField(f=>f==='to'?null:f),150)}
                 onKeyDown={handleAcKey}/>
               {hasMulti&&<button onClick={()=>setShowDrop(d=>!d)}
-                className={`flex-shrink-0 w-5 h-5 flex items-center justify-center rounded transition-colors ${showDrop?"bg-indigo-100 text-indigo-600":"text-gray-300 hover:text-gray-500"}`}>
+                className={`flex-shrink-0 w-5 h-5 flex items-center justify-center rounded transition-colors ${showDrop?"bg-primary-100 text-primary-600":"text-gray-300 hover:text-gray-500"}`}>
                 <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
                   <path d="M2 3.5L5 6.5L8 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
@@ -2553,8 +2568,8 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
                 <div className="px-3 py-1.5 text-xs text-gray-400 border-b border-gray-100 font-medium">{toContact.name}</div>
                 {toContact.emails.map((e,i)=>(
                   <button key={e} onClick={()=>{setTo(e);setShowDrop(false);}}
-                    className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2 hover:bg-indigo-50 ${e===to?"bg-indigo-50 text-indigo-700":"text-gray-700"}`}>
-                    <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${e===to?"bg-indigo-500":"bg-gray-300"}`}/>
+                    className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2 hover:bg-primary-50 ${e===to?"bg-primary-50 text-primary-700":"text-gray-700"}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${e===to?"bg-primary-500":"bg-gray-300"}`}/>
                     <span className="truncate">{e}</span>
                     {i===0&&<span className="ml-auto text-xs text-gray-400">primary</span>}
                   </button>
@@ -2602,7 +2617,7 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
             <div className="flex items-center gap-1">
               <span className="flex-1 text-gray-800 truncate min-w-0">{from}</span>
               <button onClick={()=>setShowFromDrop(d=>!d)}
-                className={`flex-shrink-0 w-5 h-5 flex items-center justify-center rounded transition-colors ${showFromDrop?"bg-indigo-100 text-indigo-600":"text-gray-300 hover:text-gray-500"}`}>
+                className={`flex-shrink-0 w-5 h-5 flex items-center justify-center rounded transition-colors ${showFromDrop?"bg-primary-100 text-primary-600":"text-gray-300 hover:text-gray-500"}`}>
                 <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
                   <path d="M2 3.5L5 6.5L8 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
@@ -2613,8 +2628,8 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
                 <div className="px-3 py-1.5 text-xs text-gray-400 border-b border-gray-100 font-medium">Send from</div>
                 {selAccounts.map((acc,i)=>(
                   <button key={acc} onClick={()=>{setFrom(acc);setShowFromDrop(false);}}
-                    className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2 hover:bg-indigo-50 ${acc===from?"bg-indigo-50 text-indigo-700":"text-gray-700"}`}>
-                    <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${acc===from?"bg-indigo-500":"bg-gray-300"}`}/>
+                    className={`w-full text-left px-3 py-2 text-sm flex items-center gap-2 hover:bg-primary-50 ${acc===from?"bg-primary-50 text-primary-700":"text-gray-700"}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${acc===from?"bg-primary-500":"bg-gray-300"}`}/>
                     <span className="truncate">{acc}</span>
                     {i===0&&<span className="ml-auto text-xs text-gray-400">primary</span>}
                   </button>
@@ -2668,7 +2683,7 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
               <button
                 onClick={()=>setIncludeQuote(v=>!v)}
                 className={`text-xs px-2 py-0.5 rounded border transition-colors ${includeQuote
-                  ? 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
+                  ? 'bg-primary-50 border-primary-200 text-primary-700 hover:bg-primary-100'
                   : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50'}`}
                 title={includeQuote ? 'Original IS included in the send — click to exclude' : 'Original is excluded — click to include'}>
                 {includeQuote ? '✓ Include' : '✕ Excluded'}
@@ -2708,7 +2723,7 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
             </button>
             {linkedSigs.map(sig=>(
               <button key={sig.id} onClick={()=>switchSig(sig.id)}
-                className={`px-2 py-0.5 text-xs rounded-full border transition-colors ${activeSigId===sig.id?'bg-indigo-50 text-indigo-700 border-indigo-200 font-medium':'text-gray-400 border-gray-200 hover:text-gray-600'}`}>
+                className={`px-2 py-0.5 text-xs rounded-full border transition-colors ${activeSigId===sig.id?'bg-primary-50 text-primary-700 border-primary-200 font-medium':'text-gray-400 border-gray-200 hover:text-gray-600'}`}>
                 {sig.title}
               </button>
             ))}
@@ -2722,14 +2737,14 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
             <div className="flex flex-wrap gap-1.5">
               {attachments.map(a => (
                 <span key={a.id}
-                  className={`inline-flex items-center gap-1.5 px-2 py-1 text-xs rounded-lg border ${a.uploading ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-gray-200 bg-gray-50 text-gray-700'} max-w-xs`}>
+                  className={`inline-flex items-center gap-1.5 px-2 py-1 text-xs rounded-lg border ${a.uploading ? 'border-primary-200 bg-primary-50 text-primary-700' : 'border-gray-200 bg-gray-50 text-gray-700'} max-w-xs`}>
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="flex-shrink-0 text-gray-400">
                     <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
                   </svg>
                   <span className="truncate">{a.filename}</span>
                   <span className="text-gray-400 flex-shrink-0">· {Math.round((a.size||0)/1024)} KB</span>
                   {a.uploading
-                    ? <span className="text-indigo-500 flex-shrink-0">…</span>
+                    ? <span className="text-primary-500 flex-shrink-0">…</span>
                     : <button onClick={()=>handleRemoveAttachment(a.id)}
                         className="flex-shrink-0 w-4 h-4 flex items-center justify-center rounded text-gray-400 hover:text-red-500 leading-none">×</button>}
                 </span>
@@ -2801,7 +2816,7 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
           {sending ? 'Sending…' : `Revert2me${Number(r2mDays)===0?' · 0d':''}`}
         </button>
         <button onClick={()=>handleSendClick(false)} disabled={sending || !to.trim()}
-          className={`${isMobile?'px-3 py-1.5':'px-4 py-1.5'} text-xs rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-medium`}>
+          className={`${isMobile?'px-3 py-1.5':'px-4 py-1.5'} text-xs rounded bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white font-medium`}>
           {sending ? 'Sending…' : 'Send'}
         </button>
       </div>
@@ -2852,14 +2867,14 @@ function ContactEditForm({contact, contactTags, allKnownTags, isArchived, onSave
           <div>
             <div className="text-xs text-gray-400 mb-1">Display name</div>
             <input value={name} onChange={e=>setName(e.target.value)}
-              className="border border-gray-200 rounded px-2 py-1 text-sm outline-none focus:border-indigo-400 w-48"/>
+              className="border border-gray-200 rounded px-2 py-1 text-sm outline-none focus:border-primary-400 w-48"/>
           </div>
         </div>
         {/* Org */}
         <div>
           <div className="text-xs text-gray-400 mb-1">Organisation</div>
           <input value={org} onChange={e=>setOrg(e.target.value)} placeholder="—"
-            className="border border-gray-200 rounded px-2 py-1 text-sm outline-none focus:border-indigo-400 w-full"/>
+            className="border border-gray-200 rounded px-2 py-1 text-sm outline-none focus:border-primary-400 w-full"/>
         </div>
         {/* Primary email + per-email flags */}
         <div>
@@ -2868,8 +2883,8 @@ function ContactEditForm({contact, contactTags, allKnownTags, isArchived, onSave
             {contact.emails.map(e=>(
               <div key={e} className="flex items-center gap-2">
                 {contact.emails.length > 1
-                  ? <input type="radio" name="primary" value={e} checked={primary===e} onChange={()=>setPrimary(e)} className="accent-indigo-600 flex-shrink-0"/>
-                  : <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 flex-shrink-0"/>}
+                  ? <input type="radio" name="primary" value={e} checked={primary===e} onChange={()=>setPrimary(e)} className="accent-primary-600 flex-shrink-0"/>
+                  : <span className="w-1.5 h-1.5 rounded-full bg-primary-400 flex-shrink-0"/>}
                 <span className="text-sm text-gray-700 truncate flex-1 min-w-0">{e}</span>
                 {primary===e&&<span className="tag-chip flex-shrink-0">primary</span>}
                 {contact.emails.length > 1 &&
@@ -2888,7 +2903,7 @@ function ContactEditForm({contact, contactTags, allKnownTags, isArchived, onSave
           <div className="text-xs text-gray-400 mb-1">Default Revert2Me period</div>
           <div className="flex items-center gap-2">
             <input type="number" min="0" max="30" value={r2m} onChange={e=>setR2m(Number(e.target.value))}
-              className="border border-gray-200 rounded px-2 py-1 text-sm outline-none focus:border-indigo-400 w-16 text-center"/>
+              className="border border-gray-200 rounded px-2 py-1 text-sm outline-none focus:border-primary-400 w-16 text-center"/>
             <span className="text-sm text-gray-500">days <span className="text-gray-400">(0 = instant · global default: 3)</span></span>
           </div>
         </div>
@@ -2899,7 +2914,7 @@ function ContactEditForm({contact, contactTags, allKnownTags, isArchived, onSave
         {/* News + Mute already have toggles on the contact card header; keep
             only Archive here to avoid a second source of truth. */}
         <label className="flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" checked={archived} onChange={e=>setArchived(e.target.checked)} className="accent-indigo-600"/>
+          <input type="checkbox" checked={archived} onChange={e=>setArchived(e.target.checked)} className="accent-primary-600"/>
           <span className="text-sm text-gray-700">Archive this contact</span>
         </label>
       </div>
@@ -2908,7 +2923,7 @@ function ContactEditForm({contact, contactTags, allKnownTags, isArchived, onSave
         <div className="flex-1"/>
         <button onClick={onCancel} className="px-4 py-1.5 text-xs rounded bg-gray-100 hover:bg-gray-200 text-gray-600">Cancel</button>
         <button onClick={()=>onSave({name,org,primary,r2mDays:r2m,tags,archived,isNews,isNoReply,isMuted})}
-          className="px-4 py-1.5 text-xs rounded bg-indigo-600 hover:bg-indigo-700 text-white font-medium">Save</button>
+          className="px-4 py-1.5 text-xs rounded bg-primary-600 hover:bg-primary-700 text-white font-medium">Save</button>
       </div>
     </div>
   );
@@ -2939,13 +2954,13 @@ function MsgLabel({dir,isDraft,isDeleted,isSpam}) {
 // ─── Message Detail ───────────────────────────────────────────────────────────
 
 // ─── Spinner ──────────────────────────────────────────────────────────────
-// Tiny indigo spinner for inline loading states (attachment fetches,
+// Tiny blue spinner for inline loading states (attachment fetches,
 // bootstrap kick-off, long-running network calls). Keeps the UI feeling
 // alive instead of silently hung.
 function Spinner({size=16, className=""}) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
-      className={"animate-spin text-indigo-500 " + className} aria-label="loading">
+      className={"animate-spin text-primary-500 " + className} aria-label="loading">
       <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeOpacity="0.2"/>
       <path d="M22 12a10 10 0 0 1-10 10" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/>
     </svg>
@@ -2960,7 +2975,7 @@ function SyncRing({progress, size=14}) {
   const pct = Math.round(Math.max(0, Math.min(1, progress)) * 100);
   const c = 2 * Math.PI * 10;
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className="text-indigo-500"
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className="text-primary-500"
       role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`Syncing ${pct}%`}>
       <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeOpacity="0.2"/>
       <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3"
@@ -3190,7 +3205,7 @@ ${files.length ? `<div class="files"><b>Attachments:</b> ${files.map(a => esc(a.
   .body { font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #222; word-break: break-word; overflow-wrap: anywhere; }
   img, video { max-width: 100%; height: auto; }
   table { max-width: 100%; }
-  a { color: #4f46e5; }
+  a { color: #1f6fe0; }
   blockquote { margin: 0.5em 0; padding-left: 0.75em; border-left: 3px solid #e5e7eb; color: #6b7280; }
   pre, code { white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; }
 </style>`;
@@ -3657,7 +3672,7 @@ function AttachmentThumb({messageId, att, onClick, cryptoStatus='idle'}) {
   }, [messageId, att.index, locked]);
   return (
     <button onClick={onClick} title={att.filename}
-      className="w-28 h-28 rounded-lg border border-gray-200 bg-gray-50 overflow-hidden hover:border-indigo-300 hover:shadow-sm transition-all flex items-center justify-center flex-shrink-0">
+      className="w-28 h-28 rounded-lg border border-gray-200 bg-gray-50 overflow-hidden hover:border-primary-300 hover:shadow-sm transition-all flex items-center justify-center flex-shrink-0">
       {locked ? <span aria-hidden className="text-2xl text-gray-400">🔒</span>
        : err ? <span className="text-xs text-gray-400 px-2 text-center">Can't load</span>
        : blobUrl ? <img src={blobUrl} alt={att.filename} className="w-full h-full object-cover" loading="lazy"/>
@@ -3916,7 +3931,7 @@ function AttachmentPreviewModal({messageId, attachment, attachments, onClose, on
         {!loading && !err && kind === 'other' && (
           <div className="text-white/80 text-sm text-center">
             <p className="mb-3">No preview available for this file type.</p>
-            <button onClick={onDownload} className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-sm">Download {attachment.filename}</button>
+            <button onClick={onDownload} className="px-4 py-2 rounded bg-primary-600 hover:bg-primary-700 text-white text-sm">Download {attachment.filename}</button>
           </div>
         )}
         {/* Big side-arrows — desktop only. On mobile they intercept pinch
@@ -3996,7 +4011,7 @@ function mailFrameDoc(html, css) {
 <style>
 ${css}
   :where(html.cz-dark) body { color: #d4d4d8; }
-  :where(html.cz-dark) a { color: #818cf8; }
+  :where(html.cz-dark) a { color: #5ea0ff; }
   :where(html.cz-dark) blockquote { border-left-color: #3f3f46; color: #a1a1aa; }
 </style>
 </head><body>${pinned}</body></html>`;
@@ -4205,7 +4220,7 @@ const MAIL_BODY_CSS = `
   body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:#374151; word-break: break-word; overflow-wrap: anywhere; }
   img, video, iframe { max-width: 100%; height: auto; }
   table { max-width: 100%; }
-  a { color: #4f46e5; overflow-wrap: anywhere; }
+  a { color: #1f6fe0; overflow-wrap: anywhere; }
   blockquote { margin: 0.5em 0; padding-left: 0.75em; border-left: 3px solid #e5e7eb; color: #6b7280; }
   pre, code { white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; }`;
 function HtmlMessageBody({html}) {
@@ -4281,7 +4296,7 @@ function HtmlMessageBody({html}) {
 const QUOTE_PREVIEW_CSS = `
   html,body{margin:0;padding:8px 16px;font-family:-apple-system,system-ui,sans-serif;font-size:13px;color:#333;line-height:1.4;}
   img{max-width:100%;height:auto;}
-  a{color:#4f46e5;}`;
+  a{color:#1f6fe0;}`;
 function QuotePreviewFrame({html, height}) {
   const ref = useRef(null);
   const dark = usePrefersDark();
@@ -4312,7 +4327,7 @@ function OnboardingDialog({title, body, onClose}) {
         <div className="text-sm text-gray-700 leading-relaxed">{body}</div>
         <label className="flex items-center gap-2 mt-4 text-xs text-gray-500 cursor-pointer">
           <input type="checkbox" checked={dontShow} onChange={e=>setDontShow(e.target.checked)}
-            className="accent-indigo-600"/>
+            className="accent-primary-600"/>
           <span>Don't show this message again</span>
         </label>
         <div className="mt-5 flex justify-end gap-2">
@@ -4321,7 +4336,7 @@ function OnboardingDialog({title, body, onClose}) {
             Cancel
           </button>
           <button onClick={()=>onClose('ok', dontShow)}
-            className="px-4 py-1.5 text-sm rounded bg-indigo-600 hover:bg-indigo-700 text-white font-medium">
+            className="px-4 py-1.5 text-sm rounded bg-primary-600 hover:bg-primary-700 text-white font-medium">
             OK
           </button>
         </div>
@@ -4639,7 +4654,7 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
     </div>
   );
   const isDraft=!!message.draft;
-  const senderPerson = message.dir==="out" ? (message.sender || {name:'Me',avatar:'Me',color:'#6366f1',portrait:null}) : contact;
+  const senderPerson = message.dir==="out" ? (message.sender || {name:'Me',avatar:'Me',color:'#1f6fe0',portrait:null}) : contact;
   // When fadingAlert is set (during action), freeze banner so alert stays until toast is gone
   const showAmberBanner = fadingAlert ? fadingAlert.amber : (message.revert2me&&message.dir==="out"&&!isDeleted);
   const showBlueBanner  = fadingAlert ? fadingAlert.blue  : (!message.read&&message.dir==="in"&&!isDraft&&!isDeleted);
@@ -4666,7 +4681,7 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
     <div className="bg-white border-b border-gray-200 flex-shrink-0" style={{zIndex:20}}>
       <div className="flex items-center gap-2 px-3 py-2">
         <button onClick={mobileBack}
-          className="flex items-center gap-1 text-sm text-indigo-600 font-medium py-0.5 truncate min-w-0 flex-1">
+          className="flex items-center gap-1 text-sm text-primary-600 font-medium py-0.5 truncate min-w-0 flex-1">
           <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7"/></svg>
           <span className="truncate">{mobileBackLabel||"Mail"}</span>
         </button>
@@ -4681,9 +4696,9 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
         {alertOutOfView&&showBlueBanner&&(
           <div className="flex gap-1.5 flex-shrink-0">
             <button onClick={()=>onSnooze?.(message.id)}
-              className="px-2 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-xs font-medium">Snooze</button>
+              className="px-2 py-0.5 rounded bg-primary-100 hover:bg-primary-200 text-primary-700 text-xs font-medium">Snooze</button>
             <button onClick={()=>onMarkRead?.(message.id)}
-              className="px-2 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-xs font-medium">Seen</button>
+              className="px-2 py-0.5 rounded bg-primary-100 hover:bg-primary-200 text-primary-700 text-xs font-medium">Seen</button>
           </div>
         )}
       </div>
@@ -4696,8 +4711,8 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
   const DesktopStickyAlert = !isMobile && alertOutOfView && (showAmberBanner || showBlueBanner) ? (
     <div className="border-b border-gray-200 flex-shrink-0 px-5 py-2 flex items-center gap-2"
       style={{
-        background: showAmberBanner ? '#fffbeb' : '#eef2ff',
-        color: showAmberBanner ? '#b45309' : '#4338ca',
+        background: showAmberBanner ? '#fffbeb' : '#e8f0fd',
+        color: showAmberBanner ? '#b45309' : '#1a5cbe',
         zIndex: 20,
       }}>
       <span className="text-xs font-medium flex-1 truncate">
@@ -4711,9 +4726,9 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
             className="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-700 text-xs font-medium">Seen</button>
         </>) : (<>
           <button onClick={()=>onSnooze?.(message.id)}
-            className="px-2 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-xs font-medium">Snooze</button>
+            className="px-2 py-0.5 rounded bg-primary-100 hover:bg-primary-200 text-primary-700 text-xs font-medium">Snooze</button>
           <button onClick={()=>onMarkRead?.(message.id)}
-            className="px-2 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-700 text-xs font-medium">Seen</button>
+            className="px-2 py-0.5 rounded bg-primary-100 hover:bg-primary-200 text-primary-700 text-xs font-medium">Seen</button>
         </>)}
       </div>
     </div>
@@ -4806,13 +4821,13 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
           </div>
         )}
         {showBlueBanner&&(
-          <div className="mx-4 mt-3 px-3 py-2 rounded bg-indigo-50 border border-indigo-200 flex items-center gap-2 text-xs text-indigo-700">
+          <div className="mx-4 mt-3 px-3 py-2 rounded bg-primary-50 border border-primary-200 flex items-center gap-2 text-xs text-primary-700">
             <span><strong>New message:</strong> not read.</span>
             <div className="ml-auto flex gap-2">
               <button onClick={()=>onSnooze?.(message.id)}
-                className="px-2 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 font-medium">Snooze</button>
+                className="px-2 py-0.5 rounded bg-primary-100 hover:bg-primary-200 font-medium">Snooze</button>
               <button onClick={()=>onMarkRead?.(message.id)}
-                className="px-2 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 font-medium">Seen</button>
+                className="px-2 py-0.5 rounded bg-primary-100 hover:bg-primary-200 font-medium">Seen</button>
             </div>
           </div>
         )}
@@ -4878,7 +4893,7 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
               if (m.index > last) out.push(line.slice(last, m.index));
               out.push(
                 <a key={out.length} href={m[0]} target="_blank" rel="noopener noreferrer"
-                  className="text-indigo-600 hover:underline break-all">{m[0]}</a>
+                  className="text-primary-600 hover:underline break-all">{m[0]}</a>
               );
               last = m.index + m[0].length;
             }
@@ -4930,7 +4945,7 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
                     <button key={a.index}
                       onClick={()=> canPreview ? setPreviewIdx(atts.findIndex(x=>x.index===a.index)) : downloadAttachment(a)}
                       title={`${a.filename} · ${Math.round((a.size||0)/1024)} KB${canPreview?' (click to preview)':''}`}
-                      className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 text-gray-700 transition-colors max-w-xs">
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border border-gray-200 hover:border-primary-300 hover:bg-primary-50 text-gray-700 transition-colors max-w-xs">
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="flex-shrink-0 text-gray-400">
                         <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
                       </svg>
@@ -4942,7 +4957,7 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
               </div>
               {atts.length > 1 && (
                 <button onClick={()=>downloadAllAttachments(atts)} disabled={!!zipProgress}
-                  className="mt-3 flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 text-gray-700 transition-colors disabled:opacity-60">
+                  className="mt-3 flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border border-gray-200 hover:border-primary-300 hover:bg-primary-50 text-gray-700 transition-colors disabled:opacity-60">
                   {zipProgress
                     ? <Spinner size={12}/>
                     : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0 text-gray-400">
@@ -4989,7 +5004,7 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
         const atts = (enriched?.attachments || message.attachmentsMeta || []).filter(a => !a.isInline);
         const single = atts.length === 1;
         return <>
-        <button onClick={onReply} className={`${btn} bg-indigo-600 text-white hover:bg-indigo-700 font-medium`} title="Reply">
+        <button onClick={onReply} className={`${btn} bg-primary-600 text-white hover:bg-primary-700 font-medium`} title="Reply">
           <ReplyIcon size={mob?16:13}/>{!mob&&<span className="convooz-action-label">Reply</span>}
         </button>
         <button onClick={onReplyAll} className={`${btn} bg-gray-100 hover:bg-gray-200 text-gray-700`} title="Reply all">
@@ -5174,7 +5189,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
   const olderTabs = filter === 'all' || filter === 'in' || filter === 'out';
   const trailBusy = trail && trail.busy;
   const trailCanMore = msgs.length > shownMsgs.length || (olderTabs && !!(trail && trail.dbMore));
-  const trailLink = 'inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-800';
+  const trailLink = 'inline-flex items-center gap-1.5 text-xs font-medium text-primary-600 hover:text-primary-800';
   const trailFooter = lazyFetching ? null : (
     <div className="px-4 py-3 text-center">
       {trailBusy
@@ -5215,7 +5230,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
         <div className="bg-white border-b border-gray-200 flex-shrink-0" style={{zIndex:20}}>
           <div className="flex items-center gap-2 px-3 py-2">
             <button onClick={mobileBack}
-              className="flex items-center gap-1 text-sm text-indigo-600 font-medium py-0.5">
+              className="flex items-center gap-1 text-sm text-primary-600 font-medium py-0.5">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7"/></svg>
               Contacts
             </button>
@@ -5233,7 +5248,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
               onMouseEnter={()=>setNameHover(true)} onMouseLeave={()=>setNameHover(false)}
               onClick={editable?onEditContact:undefined}>
               <Avatar contact={contact} size={28}/>
-              <span className={`font-semibold text-gray-900 text-base leading-snug transition-colors truncate ${editable?'hover:text-indigo-700':''}`}>{contact.name}</span>
+              <span className={`font-semibold text-gray-900 text-base leading-snug transition-colors truncate ${editable?'hover:text-primary-700':''}`}>{contact.name}</span>
               {editable&&<span className="flex items-center justify-center text-gray-400 flex-shrink-0" style={{padding:2}}>
                 <PencilIcon size={11}/>
               </span>}
@@ -5253,7 +5268,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
                     const checked=!!contact[key];
                     return <button key={label} onClick={()=>onToggleFlag?.(contact.id,key)}
                       className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                      <span className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${checked?'bg-indigo-500 border-indigo-500':'border-gray-300'}`}>
+                      <span className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${checked?'bg-primary-500 border-primary-500':'border-gray-300'}`}>
                         {checked&&<svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M1.5 5L4 7.5L8.5 2.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
                       </span>
                       <span>{label}</span>
@@ -5263,7 +5278,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
               )}
             </div>}
             <button onClick={onNewMsg} title="New message"
-              className="w-7 h-7 flex items-center justify-center rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex-shrink-0">
+              className="w-7 h-7 flex items-center justify-center rounded-full bg-primary-600 hover:bg-primary-700 text-white flex-shrink-0">
               <PlusIcon size={12}/>
             </button>
           </div>
@@ -5271,7 +5286,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
           <div className="mt-1 space-y-0.5 pl-[36px]">
             {contact.emails.map((e,i)=>(
               <div key={e} className="flex items-center gap-1.5">
-                <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${i===0?"bg-indigo-400":"bg-gray-300"}`}/>
+                <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${i===0?"bg-primary-400":"bg-gray-300"}`}/>
                 <span className="text-xs text-gray-400 truncate">{e}</span>
               </div>
             ))}
@@ -5283,7 +5298,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
           <div className="flex gap-0.5 flex-wrap">
             {FILTER_TABS.map(({label, key:k})=>{
               const active=filter===k;
-              const style=active?{now:"bg-indigo-100 text-indigo-700 font-semibold",all:"bg-gray-200 text-gray-700 font-semibold",
+              const style=active?{now:"bg-primary-100 text-primary-700 font-semibold",all:"bg-gray-200 text-gray-700 font-semibold",
                 in:"bg-sky-100 text-sky-700 font-semibold",out:"bg-emerald-100 text-emerald-700 font-semibold",
                 draft:"bg-gray-100 text-gray-600 font-semibold",deleted:"bg-red-100 text-red-600 font-semibold"}[k]
                 :"text-gray-400 hover:text-gray-600";
@@ -5317,12 +5332,12 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
             return (
               <div key={msg.id+"::"+msg.contactId} data-msgid={msg.id} onClick={()=>isDraft?onSelectDraft(msg):onSelect(msg.id)}
                 className={`py-2.5 border-b border-gray-100 cursor-pointer transition-colors
-                  ${isSel?"bg-indigo-50 border-l-2 border-l-indigo-400":"hover:bg-gray-50"}
+                  ${isSel?"bg-primary-50 border-l-2 border-l-primary-400":"hover:bg-gray-50"}
                   ${isDel?"opacity-60":""}
                   ${isOut?"pl-10 pr-4":"pl-4 pr-4"}`}>
                 <div className="flex items-center justify-between gap-1 mb-0.5">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    {!msg.read&&!isDel&&!isDraft&&msg.dir==="in"&&<span className="w-1.5 h-1.5 rounded-full bg-indigo-500 flex-shrink-0"/>}
+                    {!msg.read&&!isDel&&!isDraft&&msg.dir==="in"&&<span className="w-1.5 h-1.5 rounded-full bg-primary-500 flex-shrink-0"/>}
                     {msg.revert2me&&msg.dir==="out"&&!isDel&&!isDraft&&<span className="w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0"/>}
                     {isDraft&&msg.draftActionable&&<span className="w-1.5 h-1.5 rounded-full bg-gray-400 flex-shrink-0"/>}
                     <span className={`text-xs truncate ${(!msg.read&&!isDel&&!isDraft)?"font-semibold text-gray-900":"text-gray-600"}`}>{msg.subject}</span>
@@ -5360,7 +5375,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
               <div className={`flex items-center gap-1.5 flex-1 min-w-0 ${editable?'cursor-pointer':''}`}
                 onMouseEnter={()=>setNameHover(true)} onMouseLeave={()=>setNameHover(false)}
                 onClick={editable?onEditContact:undefined}>
-                <span className={`font-semibold text-gray-900 text-base leading-snug transition-colors truncate ${editable?'hover:text-indigo-700':''}`}>{contact.name}</span>
+                <span className={`font-semibold text-gray-900 text-base leading-snug transition-colors truncate ${editable?'hover:text-primary-700':''}`}>{contact.name}</span>
                 {editable&&<span className={`flex items-center justify-center text-gray-400 transition-opacity flex-shrink-0 ${nameHover?"opacity-100":"opacity-0"}`}
                   style={{padding:2}}>
                   <PencilIcon size={11}/>
@@ -5368,7 +5383,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
               </div>
               {editable&&[['News','isNews'],['Noreply','isNoReply'],['Mute','isMuted']].map(([label,key])=>{
                 const on=!!contact[key];
-                const cls=on?'bg-indigo-50 border-indigo-300 text-indigo-600'
+                const cls=on?'bg-primary-50 border-primary-300 text-primary-700'
                   :'border-gray-200 text-gray-300 hover:border-gray-300 hover:text-gray-500';
                 return <button key={label} onClick={()=>onToggleFlag?.(contact.id,key)}
                   className={`text-xs px-1.5 py-0.5 rounded border flex-shrink-0 transition-colors ${cls}`}>
@@ -5380,7 +5395,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
             <div className="mt-1.5 space-y-0.5">
               {contact.emails.map((e,i)=>(
                 <div key={e} className="flex items-center gap-1.5">
-                  <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${i===0?"bg-indigo-400":"bg-gray-300"}`}/>
+                  <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${i===0?"bg-primary-400":"bg-gray-300"}`}/>
                   <span className="text-xs text-gray-400 truncate">{e}</span>
                 </div>
               ))}
@@ -5388,7 +5403,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
           </div>
           {/* New message button only */}
           <button onClick={onNewMsg} title="New message"
-            className="w-7 h-7 flex items-center justify-center rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex-shrink-0">
+            className="w-7 h-7 flex items-center justify-center rounded-full bg-primary-600 hover:bg-primary-700 text-white flex-shrink-0">
             <PlusIcon size={12}/>
           </button>
         </div>
@@ -5396,7 +5411,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
         <div className="flex gap-0.5 flex-wrap mt-1">
           {FILTER_TABS.map(({label, key:k})=>{
             const active=filter===k;
-            const style=active?{now:"bg-indigo-100 text-indigo-700 font-semibold",all:"bg-gray-200 text-gray-700 font-semibold",
+            const style=active?{now:"bg-primary-100 text-primary-700 font-semibold",all:"bg-gray-200 text-gray-700 font-semibold",
               in:"bg-sky-100 text-sky-700 font-semibold",out:"bg-emerald-100 text-emerald-700 font-semibold",
               draft:"bg-gray-100 text-gray-600 font-semibold",deleted:"bg-red-100 text-red-600 font-semibold"}[k]
               :"text-gray-400 hover:text-gray-600";
@@ -5424,12 +5439,12 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
           return (
             <div key={msg.id+"::"+msg.contactId} data-msgid={msg.id} onClick={()=>isDraft?onSelectDraft(msg):onSelect(msg.id)}
               className={`py-2.5 border-b border-gray-100 cursor-pointer transition-colors
-                ${isSel?"bg-indigo-50 border-l-2 border-l-indigo-400":"hover:bg-gray-50"}
+                ${isSel?"bg-primary-50 border-l-2 border-l-primary-400":"hover:bg-gray-50"}
                 ${isDel?"opacity-60":""}
                 ${isOut?"pl-10 pr-4":"pl-4 pr-4"}`}>
               <div className="flex items-center justify-between gap-1 mb-0.5">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  {!msg.read&&!isDel&&!isDraft&&msg.dir==="in"&&<span className="w-1.5 h-1.5 rounded-full bg-indigo-500 flex-shrink-0"/>}
+                  {!msg.read&&!isDel&&!isDraft&&msg.dir==="in"&&<span className="w-1.5 h-1.5 rounded-full bg-primary-500 flex-shrink-0"/>}
                   {msg.revert2me&&msg.dir==="out"&&!isDel&&!isDraft&&<span className="w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0"/>}
                   {isDraft&&msg.draftActionable&&<span className="w-1.5 h-1.5 rounded-full bg-gray-400 flex-shrink-0"/>}
                   <span className={`text-xs truncate ${(!msg.read&&!isDel&&!isDraft)?"font-semibold text-gray-900":"text-gray-600"}`}>{msg.subject}</span>
@@ -5501,7 +5516,7 @@ function TagView({tag, messages, contacts, deletedIds, msgTags, emailRoles, myEm
         <div className="bg-white border-b border-gray-200 flex-shrink-0" style={{zIndex:20}}>
           <div className="flex items-center gap-2 px-3 py-2">
             <button onClick={mobileBack}
-              className="flex items-center gap-1 text-sm text-indigo-600 font-medium py-0.5">
+              className="flex items-center gap-1 text-sm text-primary-600 font-medium py-0.5">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7"/></svg>
               Tags
             </button>
@@ -5518,13 +5533,13 @@ function TagView({tag, messages, contacts, deletedIds, msgTags, emailRoles, myEm
         <div className="flex items-start justify-between gap-2 mb-3">
           <div className="flex items-start gap-1.5 cursor-pointer min-w-0 flex-1"
             onClick={onEditTag}>
-            <span className="text-indigo-500 flex-shrink-0 mt-1"><TagIcon size={14}/></span>
-            <span className="font-bold text-gray-900 text-base hover:text-indigo-700 transition-colors leading-snug">
+            <span className="text-primary-500 flex-shrink-0 mt-1"><TagIcon size={14}/></span>
+            <span className="font-bold text-gray-900 text-base hover:text-primary-700 transition-colors leading-snug">
               {tag}<span className="text-gray-400 align-middle ml-1 inline-flex"><PencilIcon size={11}/></span>
             </span>
           </div>
           <button onClick={onNewTagMsg} title="New message"
-            className="w-7 h-7 flex items-center justify-center rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex-shrink-0">
+            className="w-7 h-7 flex items-center justify-center rounded-full bg-primary-600 hover:bg-primary-700 text-white flex-shrink-0">
             <PlusIcon size={12}/>
           </button>
         </div>
@@ -5551,8 +5566,8 @@ function TagView({tag, messages, contacts, deletedIds, msgTags, emailRoles, myEm
                   return (
                     <div key={e} className={`flex items-center gap-1.5 min-w-0 group${canNav?" cursor-pointer":""}`}
                       onClick={canNav?()=>onSelectContact(c.id):undefined}>
-                      <span className={`text-xs truncate min-w-0 flex-1 ${canNav?"text-gray-600 group-hover:text-indigo-600 group-hover:underline":"text-gray-600"}`}>{e}</span>
-                      {c&&<span className={`text-xs flex-shrink-0 truncate ${canNav?"text-gray-400 group-hover:text-indigo-500 group-hover:underline":"text-gray-400"}`}>{c.name}</span>}
+                      <span className={`text-xs truncate min-w-0 flex-1 ${canNav?"text-gray-600 group-hover:text-primary-600 group-hover:underline":"text-gray-600"}`}>{e}</span>
+                      {c&&<span className={`text-xs flex-shrink-0 truncate ${canNav?"text-gray-400 group-hover:text-primary-500 group-hover:underline":"text-gray-400"}`}>{c.name}</span>}
                     </div>
                   );
                 })}
@@ -5585,7 +5600,7 @@ function TagView({tag, messages, contacts, deletedIds, msgTags, emailRoles, myEm
           return (
             <div key={msg.id} onClick={()=>isDraft?onSelectDraft(msg):onSelectMsg(msg.id)}
               className={`${isOut?"pl-10":"pl-4"} pr-4 py-2.5 border-b border-gray-100 cursor-pointer transition-colors ${deletedIds.includes(msg.id)?"opacity-50":""}
-                ${msg.id===selectedMsgId?"bg-indigo-50 border-l-2 border-l-indigo-400":"hover:bg-gray-50"}`}>
+                ${msg.id===selectedMsgId?"bg-primary-50 border-l-2 border-l-primary-400":"hover:bg-gray-50"}`}>
               {/* Row header: avatar + name + time.  Avatar sized to match the
                   contacts list (size 28) so the visual rhythm is consistent
                   across the left rail and this tag-scoped mail list. */}
@@ -5634,7 +5649,7 @@ function TagEditForm({tag, emailRoles, involvedEmails, contacts, isArchived, onS
         <div>
           <div className="text-xs text-gray-400 mb-1">Tag name</div>
           <input value={name} onChange={e=>setName(e.target.value)}
-            className="border border-gray-200 rounded px-2 py-1 text-sm outline-none focus:border-indigo-400 w-full"/>
+            className="border border-gray-200 rounded px-2 py-1 text-sm outline-none focus:border-primary-400 w-full"/>
         </div>
         {involvedEmails.length>0&&<div>
           <div className="text-xs text-gray-400 mb-2">Role per email address</div>
@@ -5656,7 +5671,7 @@ function TagEditForm({tag, emailRoles, involvedEmails, contacts, isArchived, onS
           </div>
         </div>}
         <label className="flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" checked={archived} onChange={e=>setArchived(e.target.checked)} className="accent-indigo-600"/>
+          <input type="checkbox" checked={archived} onChange={e=>setArchived(e.target.checked)} className="accent-primary-600"/>
           <span className="text-sm text-gray-700">Archive this tag</span>
         </label>
       </div>
@@ -5665,7 +5680,7 @@ function TagEditForm({tag, emailRoles, involvedEmails, contacts, isArchived, onS
         <div className="flex-1"/>
         <button onClick={onCancel} className="px-4 py-1.5 text-xs rounded bg-gray-100 hover:bg-gray-200 text-gray-600">Cancel</button>
         <button onClick={()=>onSave({name,roles,archived})}
-          className="px-4 py-1.5 text-xs rounded bg-indigo-600 hover:bg-indigo-700 text-white font-medium">Save</button>
+          className="px-4 py-1.5 text-xs rounded bg-primary-600 hover:bg-primary-700 text-white font-medium">Save</button>
       </div>
     </div>
   );
@@ -5862,7 +5877,7 @@ function GlobalSearchResults({messages, contacts, deletedIds, msgTags, msgMatche
       <div className="flex gap-0.5 px-3 py-2 border-b border-gray-200 flex-shrink-0 bg-gray-50">
         {SEARCH_FILTER_TABS.map(({label, key:k})=>{
           const active=filter===k;
-          const style=active?{now:"bg-indigo-100 text-indigo-700 font-semibold",all:"bg-gray-200 text-gray-700 font-semibold",
+          const style=active?{now:"bg-primary-100 text-primary-700 font-semibold",all:"bg-gray-200 text-gray-700 font-semibold",
             in:"bg-sky-100 text-sky-700 font-semibold",out:"bg-emerald-100 text-emerald-700 font-semibold",
             draft:"bg-gray-100 text-gray-600 font-semibold",deleted:"bg-red-100 text-red-600 font-semibold"}[k]
             :"text-gray-400 hover:text-gray-600";
@@ -5886,7 +5901,7 @@ function GlobalSearchResults({messages, contacts, deletedIds, msgTags, msgMatche
         {serverHasMore && !serverSearching && (
           <div className="px-4 py-3 text-center">
             <button onClick={onServerLoadMore} disabled={serverLoadingMore}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-800 disabled:opacity-60">
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary-600 hover:text-primary-800 disabled:opacity-60">
               {serverLoadingMore ? <><Spinner size={12}/><span>Loading…</span></> : 'Show more'}
             </button>
           </div>
@@ -5915,7 +5930,7 @@ function GlobalSearchResults({messages, contacts, deletedIds, msgTags, msgMatche
             {imap.loading
               ? <span className="inline-flex items-center gap-1.5 text-xs text-gray-400"><Spinner size={12}/><span>Loading…</span></span>
               : <button onClick={() => onImapMore?.()}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-800">Show more</button>}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-primary-600 hover:text-primary-800">Show more</button>}
           </div>
         )}
         {imap.active && imap.loading && imap.hits.length === 0 && (
@@ -5926,7 +5941,7 @@ function GlobalSearchResults({messages, contacts, deletedIds, msgTags, msgMatche
         {!imap.active && !serverSearching && canSearchServers && (
           <div className="px-4 py-3 text-center">
             <button onClick={() => onImapSearch?.()}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-800">Search mail servers</button>
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary-600 hover:text-primary-800">Search mail servers</button>
           </div>
         )}
       </div>
@@ -5947,7 +5962,7 @@ function renderSearchRow({msg, contacts, deletedIds, selectedMsgId, onSelectMsg,
   return (
     <div key={msg.id} onClick={()=>isDraft?onSelectDraft(msg):onSelectMsg(msg.id)}
       className={`${isOut?"pl-10":"pl-4"} pr-4 py-2.5 border-b border-gray-100 cursor-pointer hover:bg-gray-50 transition-colors
-        ${isSel?"bg-indigo-50 border-l-2 border-l-indigo-400":""}
+        ${isSel?"bg-primary-50 border-l-2 border-l-primary-400":""}
         ${isDel?"opacity-50":""}`}>
       <div className="flex items-center justify-between gap-1 mb-0.5">
         <div className="flex items-center gap-2 min-w-0">
@@ -5959,7 +5974,7 @@ function renderSearchRow({msg, contacts, deletedIds, selectedMsgId, onSelectMsg,
       <div className="flex items-center gap-2 pr-4 mt-0.5">
         <div style={{width:20,flexShrink:0}} className="flex justify-center">
           {!msg.read && !isDraft && msg.dir==='in' && !isDel
-            ? <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"/>
+            ? <span className="w-1.5 h-1.5 rounded-full bg-primary-500"/>
             : msg.revert2me && msg.dir==='out' && !isDraft && !isDel
               ? <span className="w-1.5 h-1.5 rounded-full bg-amber-400"/>
               : null}
@@ -6168,9 +6183,9 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
     // v0.0.320 — the newest actionable by action date colours the badge:
     // new mail blue, revert2me amber, draft grey.
     const badgeColor = actionKind === 'draft' ? 'bg-gray-400'
-      : actionKind === 'r2m' ? 'bg-amber-500' : 'bg-indigo-600';
+      : actionKind === 'r2m' ? 'bg-amber-500' : 'bg-primary-600';
     // Mobile swipe-right gesture for the merge flow. The row drags with
-    // the finger and an indigo strip with white "Merge" text reveals on
+    // the finger and a blue strip with white "Merge" text reveals on
     // the left as it moves. Release past the threshold fires the merge
     // AND leaves the row resting open at SWIPE_RESTING — so the user
     // sees that the first half of the merge is staged and a swipe on
@@ -6189,7 +6204,7 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
     // Effective displacement we actually render. While the user is
     // dragging, follow their finger. When they're not dragging, snap
     // closed unless this row is the staged half — then sit at the
-    // resting open position so the indigo strip stays visible until
+    // resting open position so the blue strip stays visible until
     // a second swipe (anywhere) or a tap clears the staged merge.
     const renderDx = dragging ? dx : (isPending ? SWIPE_RESTING : 0);
     function onTouchStart(e) {
@@ -6243,7 +6258,7 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
       <div className="relative overflow-hidden border-b border-gray-100">
         {renderDx > 0 && (
           <div className="absolute inset-y-0 left-0 flex items-center px-4 text-white text-sm font-semibold pointer-events-none"
-            style={{width: renderDx, background: '#6366f1'}}>
+            style={{width: renderDx, background: '#1f6fe0'}}>
             <span style={{opacity: Math.min(1, renderDx / SWIPE_TRIGGER)}}>Merge</span>
           </div>
         )}
@@ -6255,15 +6270,15 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
             willChange: 'transform',
           }}
           className={`px-3 py-2 cursor-pointer transition-colors
-            ${isSel?"bg-indigo-50 border-l-2 border-l-indigo-500":""}
-            ${isMerge||isPending?"bg-violet-50 border-l-2 border-l-violet-500":""}
+            ${isSel?"bg-primary-50 border-l-2 border-l-primary-500":""}
+            ${isMerge||isPending?"convooz-merge-pick bg-primary-50 border-l-2 border-l-primary-500":""}
             ${!isSel&&!isMerge&&!isPending?"hover:bg-gray-50":""}`}>
           <div className="flex items-center gap-2.5">
             <Avatar contact={contact} size={28}/>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-1">
                 <span className={`text-sm truncate ${badge>0?"font-semibold text-gray-900":"text-gray-700"}`}>
-                  {isMerge&&<span className="mr-1 text-violet-400">⇄</span>}{contact.name}
+                  {isMerge&&<span className="mr-1 text-primary-600">⇄</span>}{contact.name}
                 </span>
                 {/* "Spam" chip on muted-via-spam contacts so the Muted tab can
                     tell auto-muted (Spam action) rows apart from manual ones. */}
@@ -6277,7 +6292,7 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
                   <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 font-semibold flex-shrink-0 uppercase tracking-wider">Deleted</span>
                 )}
                 {isPending
-                  ? <span className="text-xs text-violet-600 font-semibold flex-shrink-0">Mergen…</span>
+                  ? <span className="text-xs text-primary-700 font-semibold flex-shrink-0">Mergen…</span>
                   : badge>0 && <span className={`${badgeColor} text-white rounded-full flex-shrink-0 font-bold`}
                       style={{minWidth:22,height:16,fontSize:"0.55rem",padding:"0 6px",display:"flex",alignItems:"center",justifyContent:"center"}}>
                       {badge}
@@ -6298,9 +6313,9 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
     return (
       <div onClick={()=>onSelectTag(tag)}
         className={`px-3 py-2.5 border-b border-gray-100 cursor-pointer transition-colors
-          ${isTagSel?"bg-indigo-50 border-l-2 border-l-indigo-500":"hover:bg-gray-50"}`}>
+          ${isTagSel?"bg-primary-50 border-l-2 border-l-primary-500":"hover:bg-gray-50"}`}>
         <div className="flex items-center gap-2">
-          <span className={`flex-shrink-0 ${isTagSel?"text-indigo-600":"text-indigo-400"}`}><TagIcon size={12}/></span>
+          <span className={`flex-shrink-0 ${isTagSel?"text-primary-600":"text-primary-400"}`}><TagIcon size={12}/></span>
           <span className={`text-sm truncate ${isTagSel?"font-semibold text-gray-900":"text-gray-700"}`}>
             {tag}
           </span>
@@ -6343,7 +6358,7 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
                 <div key={a.id} className="flex items-center gap-2 px-3 py-2 hover:bg-gray-50">
                   <input type="checkbox" checked={checked}
                     onChange={e=>{e.stopPropagation();onToggleAccount(email);}}
-                    className="accent-indigo-600 flex-shrink-0 cursor-pointer"/>
+                    className="accent-primary-600 flex-shrink-0 cursor-pointer"/>
                   <span className="text-xs text-gray-700 truncate flex-1 cursor-pointer"
                     onClick={()=>{onToggleAccount('__exclusive__'+email);setAccDropOpen(false);}}>
                     {a.display_name ? <><span>{a.display_name}</span> <span className="text-gray-400">· {a.imap_user || a.email}</span></> : (a.imap_user || a.email)}
@@ -6362,7 +6377,7 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
           className="px-3 pt-2 pb-1 text-xs font-semibold text-gray-400 uppercase tracking-wider flex items-center gap-2 cursor-pointer select-none hover:bg-gray-50 transition-colors"
           style={{height:30}}>
           <span className="flex-shrink-0">Contacts
-            {mergeId!==null&&<span className="ml-2 text-indigo-500 normal-case font-normal">· Shift+click</span>}
+            {mergeId!==null&&<span className="ml-2 text-primary-500 normal-case font-normal">· Shift+click</span>}
           </span>
           {/* v0.0.301 — compact inline search on the Contacts title row.
               Right-side glyph swaps: 🔍 magnifier when empty (visual
@@ -6415,7 +6430,7 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
                 className={`convooz-contact-tab flex-1 text-xs py-1 rounded transition-colors ${searchActive
                   ? 'text-gray-300 hover:text-gray-500'
                   : (active
-                      ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                      ? 'bg-primary-50 text-primary-700 font-semibold'
                       : 'text-gray-400 hover:text-gray-600')}`}>
                 {tab}{badge>0&&!searchActive&&<span className="ml-0.5 opacity-70">({badge})</span>}
               </button>;
@@ -6522,7 +6537,7 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
                   <div key={a.id} className="flex items-center gap-2 px-3 py-2 hover:bg-gray-50">
                     <input type="checkbox" checked={checked}
                       onChange={e=>{e.stopPropagation();onToggleAccount(email);}}
-                      className="accent-indigo-600 flex-shrink-0 cursor-pointer"/>
+                      className="accent-primary-600 flex-shrink-0 cursor-pointer"/>
                     <span className="text-xs text-gray-700 truncate flex-1 cursor-pointer"
                       onClick={()=>{onToggleAccount('__exclusive__'+email);setAccDropOpen(false);}}>
                       {a.display_name ? <><span>{a.display_name}</span> <span className="text-gray-400">· {a.imap_user || a.email}</span></> : (a.imap_user || a.email)}
@@ -6539,7 +6554,7 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
       <div className="border-b border-gray-100 flex-shrink-0 bg-white">
         <div className="px-3 pt-2 pb-1 text-xs font-semibold text-gray-400 uppercase tracking-wider flex items-center gap-2">
           <span className="flex-shrink-0">Contacts
-            {mergeId!==null&&<span className="ml-2 text-indigo-500 normal-case font-normal">· Shift+click</span>}
+            {mergeId!==null&&<span className="ml-2 text-primary-500 normal-case font-normal">· Shift+click</span>}
           </span>
           {/* v0.0.301 — compact search with right-side 🔍/× glyph. */}
           {!collapsed.contacts && (
@@ -6590,7 +6605,7 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
                 className={`convooz-contact-tab flex-1 text-xs py-1 rounded transition-colors ${searchActive
                   ? 'text-gray-300 hover:text-gray-500'
                   : (active
-                      ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                      ? 'bg-primary-50 text-primary-700 font-semibold'
                       : 'text-gray-400 hover:text-gray-600')}`}>
                 {tab}{badge>0&&!searchActive&&<span className="ml-0.5 opacity-70">({badge})</span>}
               </button>;
@@ -6698,14 +6713,14 @@ function PassphraseModalContent({mode, busy, error, onSubmit, onCancel}) {
         onChange={e=>setPw(e.target.value)}
         onKeyDown={e=>{ if (e.key === 'Enter') handleSubmit(); }}
         placeholder="Passphrase"
-        className="w-full px-3 py-2 mb-2 border border-gray-300 rounded text-sm focus:outline-none focus:border-indigo-500"
+        className="w-full px-3 py-2 mb-2 border border-gray-300 rounded text-sm focus:outline-none focus:border-primary-500"
         autoFocus disabled={busy}/>
       {mode === 'setup' && (
         <input type="password" value={pw2}
           onChange={e=>setPw2(e.target.value)}
           onKeyDown={e=>{ if (e.key === 'Enter') handleSubmit(); }}
           placeholder="Confirm passphrase"
-          className="w-full px-3 py-2 mb-2 border border-gray-300 rounded text-sm focus:outline-none focus:border-indigo-500"
+          className="w-full px-3 py-2 mb-2 border border-gray-300 rounded text-sm focus:outline-none focus:border-primary-500"
           disabled={busy}/>
       )}
       {tooShort && <div className="text-xs text-gray-500 mb-2">At least {minLen} characters.</div>}
@@ -6715,7 +6730,7 @@ function PassphraseModalContent({mode, busy, error, onSubmit, onCancel}) {
         <button onClick={onCancel} disabled={busy}
           className="px-3 py-1.5 text-xs rounded text-gray-500 hover:bg-gray-100 font-medium disabled:opacity-50">Cancel</button>
         <button onClick={handleSubmit} disabled={!canSubmit || busy}
-          className="px-3 py-1.5 text-xs rounded bg-indigo-600 hover:bg-indigo-700 text-white font-medium disabled:opacity-50">
+          className="px-3 py-1.5 text-xs rounded bg-primary-600 hover:bg-primary-700 text-white font-medium disabled:opacity-50">
           {busy ? '…' : (mode === 'setup' ? 'Set up' : 'Unlock')}
         </button>
       </div>
@@ -6741,12 +6756,12 @@ function MergeDialog({primary,secondary,onMerge,onCancel}) {
             const isKeep=c.id===keepId;
             return (
               <button key={c.id} onClick={()=>setKeepId(c.id)}
-                className={`flex-1 p-3 rounded-lg border-2 text-left transition-all ${isKeep?"border-indigo-500 bg-indigo-50":"border-gray-200 bg-gray-50 hover:border-gray-300"}`}>
+                className={`flex-1 p-3 rounded-lg border-2 text-left transition-all ${isKeep?"convooz-merge-pick border-primary-500 bg-primary-50":"border-gray-200 bg-gray-50 hover:border-gray-300"}`}>
                 <div className="flex items-center gap-2 mb-2">
                   <Avatar contact={c} size={36}/>
                   <div>
                     <div className="text-xs font-semibold text-gray-800">{c.name}</div>
-                    {isKeep&&<div className="text-xs text-indigo-600 font-medium">Keep this name</div>}
+                    {isKeep&&<div className="text-xs text-primary-700 font-medium">Keep this name</div>}
                   </div>
                 </div>
                 {c.emails.map(e=><div key={e} className="text-xs text-gray-500 truncate">· {e}</div>)}
@@ -6759,9 +6774,9 @@ function MergeDialog({primary,secondary,onMerge,onCancel}) {
           <div className="flex items-center gap-2 mb-2"><Avatar contact={keep} size={36}/><span className="text-sm font-semibold text-gray-800">{keep.name}</span></div>
           <div className="space-y-1">{merged.map((e,i)=>(
             <div key={e} className="flex items-center gap-1.5 text-xs text-gray-600">
-              <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${i===0?"bg-indigo-500":"bg-gray-300"}`}/>
+              <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${i===0?"bg-primary-500":"bg-gray-300"}`}/>
               <span className="truncate">{e}</span>
-              {i===0&&<span className="text-indigo-400 ml-auto">primary</span>}
+              {i===0&&<span className="text-primary-600 ml-auto">primary</span>}
             </div>
           ))}</div>
         </div>
@@ -6769,7 +6784,7 @@ function MergeDialog({primary,secondary,onMerge,onCancel}) {
       <div className="px-4 py-3 border-t border-gray-200 flex gap-2 justify-end flex-shrink-0">
         <button onClick={onCancel} className="px-4 py-1.5 text-xs rounded bg-gray-100 hover:bg-gray-200 text-gray-600">Cancel</button>
         <button onClick={()=>onMerge(keep,discard,merged)}
-          className="px-4 py-1.5 text-xs rounded bg-indigo-600 hover:bg-indigo-700 text-white font-medium">Merge contacts</button>
+          className="px-4 py-1.5 text-xs rounded bg-primary-600 hover:bg-primary-700 text-white font-medium">Merge contacts</button>
       </div>
     </div>
   );
@@ -6813,7 +6828,7 @@ function CreatingAccountBar({onComplete, inviteToken, mailAccountId}) {
   return (
     <>
       <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-        <div className="bg-indigo-600 h-2 rounded-full" style={{width:`${progress}%`, transition:'width 0.2s linear'}}/>
+        <div className="bg-primary-600 h-2 rounded-full" style={{width:`${progress}%`, transition:'width 0.2s linear'}}/>
       </div>
       <p className="text-xs text-gray-500 mt-3">{phase}</p>
     </>
@@ -7022,8 +7037,8 @@ function LoginScreen() {
   }
 
   const cardCls = "bg-white rounded-2xl shadow-xl px-6 py-8 sm:px-10 sm:py-10 w-full max-w-sm";
-  const inputCls = "w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition";
-  const inputSmCls = "w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-indigo-400";
+  const inputCls = "w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-100 transition";
+  const inputSmCls = "w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-primary-400";
 
   // h-full + overflow-y-auto on the wrapper below: the parent (#root)
   // has overflow:hidden to lock the main app frame, so without an
@@ -7036,16 +7051,16 @@ function LoginScreen() {
   // still centers the form when it fits and content overflows downward
   // when it doesn't.
   return (
-    <div className="h-full overflow-y-auto bg-gradient-to-br from-indigo-50 to-slate-100 flex flex-col items-center justify-center px-4 py-6">
+    <div className="h-full overflow-y-auto bg-gradient-to-br from-primary-50 to-slate-100 flex flex-col items-center justify-center px-4 py-6">
 
       {/* Logo */}
       <div className="mb-8 flex items-center gap-2.5 select-none">
-        <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center">
+        <div className="w-9 h-9 rounded-xl bg-primary-600 flex items-center justify-center">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
             <path d="M3 5h14M3 10h14M3 15h8" stroke="white" strokeWidth="2" strokeLinecap="round"/>
           </svg>
         </div>
-        <span className="font-bold text-indigo-700 text-2xl tracking-tight">Convooz</span>
+        <span className="font-bold text-primary-700 text-2xl tracking-tight">Convooz</span>
       </div>
 
       {/* ── Login ── */}
@@ -7067,7 +7082,7 @@ function LoginScreen() {
               <div className="relative">
                 <input type={showPass?"text":"password"} value={pass} onChange={e=>{setPass(e.target.value);setErr('');}}
                   placeholder="••••••••"
-                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 pr-16 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition"/>
+                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 pr-16 text-sm outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-100 transition"/>
                 <button type="button" onClick={()=>setShowPass(v=>!v)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 hover:text-gray-600">
                   {showPass?'Hide':'Show'}
@@ -7076,7 +7091,7 @@ function LoginScreen() {
             </div>
             <div className="flex justify-end">
               <button type="button" onClick={()=>{setMode('forgot');setErr('');}}
-                className="text-xs text-indigo-500 hover:text-indigo-700 hover:underline">
+                className="text-xs text-primary-500 hover:text-primary-700 hover:underline">
                 Forgot password?
               </button>
             </div>
@@ -7085,7 +7100,7 @@ function LoginScreen() {
                 ends up out of view when the user is focused on the button. */}
             {err&&<div className="px-3 py-2 rounded-lg bg-red-50 text-red-600 text-xs">{err}</div>}
             <button type="submit" disabled={busy}
-              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-wait text-white text-sm font-semibold transition flex items-center justify-center gap-2">
+              className="w-full py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 disabled:cursor-wait text-white text-sm font-semibold transition flex items-center justify-center gap-2">
               {busy && <span className="inline-block w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin"/>}
               {busy ? 'Signing in…' : 'Sign in'}
             </button>
@@ -7093,7 +7108,7 @@ function LoginScreen() {
           <div className="mt-6 pt-5 border-t border-gray-100 text-center">
             <span className="text-xs text-gray-400">New to Convooz? </span>
             <button onClick={()=>{setMode('register');setErr('');}}
-              className="text-xs text-indigo-500 hover:text-indigo-700 font-medium hover:underline">
+              className="text-xs text-primary-500 hover:text-primary-700 font-medium hover:underline">
               Create account
             </button>
           </div>
@@ -7115,7 +7130,7 @@ function LoginScreen() {
                 spellCheck={false} className={inputCls}/>
             </div>
             <button onClick={handleSendResetEmail} disabled={busy}
-              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold transition">
+              className="w-full py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-semibold transition">
               {busy?'Sending…':'Send reset email'}
             </button>
           </div>
@@ -7153,9 +7168,9 @@ function LoginScreen() {
               <label className="text-xs text-gray-500 font-medium block mb-1">Verification code</label>
               <input autoFocus type="text" inputMode="numeric" maxLength={8} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}
                 placeholder="123456"
-                className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-center tracking-widest outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition"/>
+                className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-center tracking-widest outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-100 transition"/>
             </div>
-            <button type="submit" className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">
+            <button type="submit" className="w-full py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold transition">
               Verify code
             </button>
             <button type="button" onClick={()=>{setCode('');setErr('');setMode('forgot');}}
@@ -7182,7 +7197,7 @@ function LoginScreen() {
               <label className="text-xs text-gray-500 font-medium block mb-1">Confirm new password</label>
               <input type="password" value={newPass2} onChange={e=>{setNewPass2(e.target.value);setErr('');}} placeholder="••••••••" className={inputCls}/>
             </div>
-            <button type="submit" className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">
+            <button type="submit" className="w-full py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold transition">
               Set new password &amp; sign in
             </button>
           </form>
@@ -7230,7 +7245,7 @@ function LoginScreen() {
               <div className="relative">
                 <input type={showRegPass?"text":"password"} value={regPass} onChange={e=>{setRegPass(e.target.value);setErr('');}}
                   placeholder="At least 8 characters"
-                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 pr-16 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition"/>
+                  className="w-full border border-gray-200 rounded-xl px-4 py-2.5 pr-16 text-sm outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-100 transition"/>
                 <button type="button" onClick={()=>setShowRegPass(v=>!v)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 hover:text-gray-600">
                   {showRegPass?'Hide':'Show'}
@@ -7252,7 +7267,7 @@ function LoginScreen() {
               </div>
             </>)}
             <button type="submit" disabled={busy}
-              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold transition">
+              className="w-full py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-semibold transition">
               {busy ? 'Please wait…' : 'Continue →'}
             </button>
           </form>
@@ -7270,7 +7285,7 @@ function LoginScreen() {
             <div>
               <div className="text-xs text-gray-400 mb-1">Provider</div>
               <select value={regProvider} onChange={e=>applyRegProvider(e.target.value)}
-                className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-indigo-400 bg-white text-gray-700">
+                className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-primary-400 bg-white text-gray-700">
                 <option value="generic">Generic (own IMAP)</option>
                 <option value="icloud">iCloud</option>
                 <option value="gmail">Gmail</option>
@@ -7303,14 +7318,14 @@ function LoginScreen() {
               <div>
                 <div className="text-xs text-gray-400 mb-1">Authentication</div>
                 <select value={regImap.auth||'Password'} onChange={e=>setRegImap(p=>({...p,auth:e.target.value}))}
-                  className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-indigo-400 bg-white text-gray-700">
+                  className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:border-primary-400 bg-white text-gray-700">
                   {IMAP_AUTH_OPTIONS.map(o=><option key={o} value={o}>{o}</option>)}
                 </select>
               </div>
               <div>
                 <div className="text-xs text-gray-400 mb-1">SSL/TLS</div>
                 <label className="flex items-center gap-2 cursor-pointer mt-2">
-                  <input type="checkbox" checked={!!regImap.imapSsl} onChange={e=>setRegImap(p=>({...p,imapSsl:e.target.checked}))} className="accent-indigo-600"/>
+                  <input type="checkbox" checked={!!regImap.imapSsl} onChange={e=>setRegImap(p=>({...p,imapSsl:e.target.checked}))} className="accent-primary-600"/>
                   <span className="text-sm text-gray-700">Use SSL</span>
                 </label>
               </div>
@@ -7327,13 +7342,13 @@ function LoginScreen() {
               <div className="col-span-2">
                 <div className="text-xs text-gray-400 mb-1">SSL/TLS</div>
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked={!!regImap.smtpSsl} onChange={e=>setRegImap(p=>({...p,smtpSsl:e.target.checked}))} className="accent-indigo-600"/>
+                  <input type="checkbox" checked={!!regImap.smtpSsl} onChange={e=>setRegImap(p=>({...p,smtpSsl:e.target.checked}))} className="accent-primary-600"/>
                   <span className="text-sm text-gray-700">Use SSL/TLS</span>
                 </label>
               </div>
             </div>
             <button onClick={handleFinishImap} disabled={busy}
-              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold transition mt-2">
+              className="w-full py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-semibold transition mt-2">
               {busy ? 'Saving…' : 'Finish setup & sign in'}
             </button>
           </div>
@@ -7344,7 +7359,7 @@ function LoginScreen() {
       {mode==='creating'&&(
         <div className={cardCls}>
           <div className="text-center">
-            <div className="w-14 h-14 rounded-full bg-indigo-100 flex items-center justify-center text-2xl mx-auto mb-5">⚙️</div>
+            <div className="w-14 h-14 rounded-full bg-primary-100 flex items-center justify-center text-2xl mx-auto mb-5">⚙️</div>
             <h1 className="text-xl font-bold text-gray-900 mb-2">Creating your account</h1>
             <p className="text-sm text-gray-400 mb-8">Please wait while we set everything up…</p>
             <CreatingAccountBar onComplete={finishOnboarding} inviteToken={inviteToken} mailAccountId={newMailAccountId}/>
@@ -7980,7 +7995,7 @@ function App({userId, onSignOut}) {
               name,
               emails: [accountEmail],
               avatar: initialsOf(name),
-              color: acc?.color || '#6366f1',
+              color: acc?.color || '#1f6fe0',
               portrait: null,
             };
           }
@@ -8134,7 +8149,7 @@ function App({userId, onSignOut}) {
               name: senderName,
               emails: [accountEmail],
               avatar: initialsOf(senderName),
-              color: acc?.color || '#6366f1',
+              color: acc?.color || '#1f6fe0',
               portrait: null,
             },
           };
@@ -9737,7 +9752,7 @@ function App({userId, onSignOut}) {
         if (m.direction === 'out') {
           const acc = accountById.get(m.mail_account_id);
           const name = acc?.display_name || acc?.email || accountEmail || 'Me';
-          sender = { name, emails: [accountEmail], avatar: initialsOf(name), color: acc?.color || '#6366f1', portrait: null };
+          sender = { name, emails: [accountEmail], avatar: initialsOf(name), color: acc?.color || '#1f6fe0', portrait: null };
         }
         const baseFields = {
           id: m.id, accountId: m.mail_account_id, accountEmail,
@@ -11390,13 +11405,13 @@ function App({userId, onSignOut}) {
         <div className="flex items-center bg-white border-b border-gray-200 h-12 px-3 flex-shrink-0 gap-2">
           {/* Left: logo */}
           <button onClick={()=>{setSelContact(null);setMergeContact(null);setSelMsg(null);setSelTag(null);setShowCompose(false);setReplyTo(null);setReplyKind(null);setComposeContact(null);setComposeDraft(null);setEditingContact(null);setSearchQuery('');setSearchActive(false);setMobileCol(0);}}
-            className="font-bold text-indigo-600 text-base tracking-tight flex-shrink-0">
+            className="font-bold text-primary-600 text-base tracking-tight flex-shrink-0">
             Convooz
           </button>
           {/* Center: search (flex-1, centered) */}
           <div className="flex-1 flex items-center justify-center min-w-0">
             <div className="flex items-center gap-1 w-full max-w-[180px] bg-gray-50 rounded-full px-2.5 py-1 border border-gray-200">
-              <span className={`flex-shrink-0 transition-colors ${searchActive&&searchQuery?"text-indigo-500":"text-gray-400"}`}><SearchIcon size={13}/></span>
+              <span className={`flex-shrink-0 transition-colors ${searchActive&&searchQuery?"text-primary-500":"text-gray-400"}`}><SearchIcon size={13}/></span>
               <input value={searchQuery}
                 onChange={e=>{setSearchQuery(e.target.value);if(!e.target.value)setSearchActive(false);}}
                 onKeyDown={e=>{if(e.key==='Enter'&&searchQuery.trim()){setSearchActive(true);setMobileCol(1);}if(e.key==='Escape'){setSearchQuery('');setSearchActive(false);}}}
@@ -11418,7 +11433,7 @@ function App({userId, onSignOut}) {
                 <div className="absolute right-0 top-full mt-1 z-50 bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden" style={{minWidth:180,maxWidth:260}}>
                   <div className="px-3 py-2 border-b border-gray-100">
                     <div className="text-xs font-semibold text-gray-800 truncate">{currentUser.name || currentUser.username || '—'}</div>
-                    {currentUser.username && <div className="text-xs text-indigo-500 mt-0.5 truncate">{currentUser.username}</div>}
+                    {currentUser.username && <div className="text-xs text-primary-500 mt-0.5 truncate">{currentUser.username}</div>}
                   </div>
                   <button onClick={()=>{setShowUserMenu(false);setSettingsTab('profile');}}
                     className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
@@ -11501,7 +11516,7 @@ function App({userId, onSignOut}) {
               else setComposeOrigin('contacts');
               handleNewMsg(null);
             }}
-              className="flex items-center justify-center w-8 h-8 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white">
+              className="flex items-center justify-center w-8 h-8 rounded-full bg-primary-600 hover:bg-primary-700 text-white">
               <PlusIcon size={14}/>
             </button>
           </div>
@@ -11512,7 +11527,7 @@ function App({userId, onSignOut}) {
           {/* Col-1 zone: logo */}
           <div style={{width:colWidths[0]+"%",minWidth:"10%",flexShrink:0}} className="flex items-center px-4">
             <button onClick={()=>{setSelContact(null);setMergeContact(null);setSelMsg(null);setSelTag(null);setShowCompose(false);setReplyTo(null);setReplyKind(null);setComposeContact(null);setComposeDraft(null);setEditingContact(null);setSearchQuery('');setSearchActive(false);}}
-              className="font-bold text-indigo-600 text-lg tracking-tight hover:text-indigo-800 transition-colors">
+              className="font-bold text-primary-600 text-lg tracking-tight hover:text-primary-800 transition-colors">
               Convooz
             </button>
           </div>
@@ -11520,7 +11535,7 @@ function App({userId, onSignOut}) {
           <div style={{width:5,flexShrink:0}}/>
           {/* Col-2 zone: search bar */}
           <div style={{flex:`${colWidths[1]} 1 0`,minWidth:"10%",overflow:"hidden"}} className="flex items-center px-3 gap-1.5">
-            <span className={`flex-shrink-0 transition-colors ${searchActive&&searchQuery?"text-indigo-500":"text-gray-400"}`}><SearchIcon size={16}/></span>
+            <span className={`flex-shrink-0 transition-colors ${searchActive&&searchQuery?"text-primary-500":"text-gray-400"}`}><SearchIcon size={16}/></span>
             <input value={searchQuery}
               onChange={e=>{setSearchQuery(e.target.value);if(!e.target.value){setSearchActive(false);}}}
               onKeyDown={e=>{if(e.key==='Enter'&&searchQuery.trim()){setSearchActive(true);}if(e.key==='Escape'){setSearchQuery('');setSearchActive(false);}}}
@@ -11553,7 +11568,7 @@ function App({userId, onSignOut}) {
                 <div className="absolute left-0 top-full mt-1 z-50 bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden" style={{minWidth:180,maxWidth:260}}>
                   <div className="px-3 py-2 border-b border-gray-100">
                     <div className="text-xs font-semibold text-gray-800 truncate">{currentUser.name || currentUser.username || '—'}</div>
-                    {currentUser.username && <div className="text-xs text-indigo-500 mt-0.5 truncate">{currentUser.username}</div>}
+                    {currentUser.username && <div className="text-xs text-primary-500 mt-0.5 truncate">{currentUser.username}</div>}
                   </div>
                   <button onClick={()=>{setShowUserMenu(false);setSettingsTab('profile');}}
                     className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
@@ -11619,7 +11634,7 @@ function App({userId, onSignOut}) {
               {syncBusy ? <><SyncRing progress={syncProgress} size={12}/><span>Syncing…</span></> : '↻ Get mail'}
             </button>
             <button onClick={()=>handleNewMsg(null)}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-indigo-600 hover:bg-indigo-700 text-white font-medium">
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-primary-600 hover:bg-primary-700 text-white font-medium">
               <PlusIcon size={12}/><span>New message</span>
             </button>
           </div>
@@ -11663,7 +11678,7 @@ function App({userId, onSignOut}) {
          dataError or post-load empty. Sync feedback now lives entirely in the
          spinner on the Sync button. */}
       {(dataError || (!dataLoading && contactList.length===0)) && (
-        <div className={`flex items-center gap-3 px-4 py-2 text-xs flex-shrink-0 border-b ${dataError?'bg-red-50 border-red-200 text-red-700':'bg-indigo-50 border-indigo-100 text-indigo-700'}`}>
+        <div className={`flex items-center gap-3 px-4 py-2 text-xs flex-shrink-0 border-b ${dataError?'bg-red-50 border-red-200 text-red-700':'bg-primary-50 border-primary-100 text-primary-700'}`}>
           {dataError && <span>Couldn't load data: {dataError}</span>}
           {!dataError && contactList.length===0 && (
             <>
@@ -11845,10 +11860,10 @@ function App({userId, onSignOut}) {
       {/* Status bar — desktop only */}
       {!isMobile&&<div className="h-6 bg-white border-t border-gray-200 flex items-center px-4 gap-3 text-xs text-gray-400 flex-shrink-0">
         <span>Last sync: just now</span><span>·</span>
-        <span><span className="font-bold text-indigo-600">{totalUnread}</span> unread</span>
+        <span><span className="font-bold text-primary-600">{totalUnread}</span> unread</span>
         <span>·</span>
         <span><span className="font-bold text-amber-500">{totalR2m}</span> revert2me</span>
-        {mergeContact&&<><span>·</span><span className="text-violet-500 font-medium">Merge mode — Shift+click a contact</span></>}
+        {mergeContact&&<><span>·</span><span className="text-primary-500 font-medium">Merge mode — Shift+click a contact</span></>}
       </div>}
     </div>
   );
@@ -11971,7 +11986,7 @@ function RecoveryScreen({onDone}) {
   const [err, setErr]           = useState('');
   const [busy, setBusy]         = useState(false);
   const cardCls = "bg-white rounded-2xl shadow-xl px-6 py-8 sm:px-10 sm:py-10 w-full max-w-sm";
-  const inputCls = "w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition";
+  const inputCls = "w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-100 transition";
   async function submit(e) {
     e.preventDefault();
     if(newPass.length<6){setErr('Password must be at least 6 characters.');return;}
@@ -11987,7 +12002,7 @@ function RecoveryScreen({onDone}) {
     // flow shows the same kind of form on the same constrained mobile
     // viewport, so the submit button is just as easy to lose under the
     // on-screen keyboard without overflow-y-auto on the wrapper.
-    <div className="h-full overflow-y-auto bg-gradient-to-br from-indigo-50 to-slate-100 flex flex-col items-center justify-center px-4 py-6">
+    <div className="h-full overflow-y-auto bg-gradient-to-br from-primary-50 to-slate-100 flex flex-col items-center justify-center px-4 py-6">
       <div className={cardCls}>
         <div className="w-14 h-14 rounded-full bg-green-100 flex items-center justify-center text-2xl mx-auto mb-5">✓</div>
         <h1 className="text-xl font-bold text-gray-900 mb-1 text-center">Set a new password</h1>
@@ -11997,7 +12012,7 @@ function RecoveryScreen({onDone}) {
           <input autoFocus type="password" value={newPass} onChange={e=>{setNewPass(e.target.value);setErr('');}} placeholder="New password" className={inputCls}/>
           <input type="password" value={newPass2} onChange={e=>{setNewPass2(e.target.value);setErr('');}} placeholder="Confirm new password" className={inputCls}/>
           <button type="submit" disabled={busy}
-            className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold transition">
+            className="w-full py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-semibold transition">
             {busy?'Saving…':'Save & continue'}
           </button>
         </form>
