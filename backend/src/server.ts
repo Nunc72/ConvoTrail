@@ -19,6 +19,7 @@ import { registerInvitesRoutes } from "./routes/invites.js";
 import { registerUserAuthRoutes } from "./routes/userAuth.js";
 import { registerUserCryptoRoutes } from "./routes/userCrypto.js";
 import { registerPrintImageRoutes } from "./routes/printImage.js";
+import { registerCalendarFileRoutes } from "./routes/calendarFile.js";
 
 const app = Fastify({
   logger: {
@@ -88,7 +89,7 @@ await app.register(cors, {
 // Bumped on every backend deploy (lockstep with index.html's APP_VERSION),
 // so we can curl /health and verify which build is actually running on
 // Fly — useful when investigating whether a code change actually shipped.
-const BACKEND_VERSION = "0.0.332";
+const BACKEND_VERSION = "0.0.333";
 
 app.get("/health", async () => ({
   status: "ok",
@@ -114,6 +115,7 @@ await registerInvitesRoutes(app);
 await registerUserAuthRoutes(app);
 await registerUserCryptoRoutes(app);
 await registerPrintImageRoutes(app);
+await registerCalendarFileRoutes(app);
 
 try {
   await app.listen({ port: config.port, host: config.host });

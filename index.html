@@ -251,7 +251,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.332"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.333"/>
 </head>
 <body>
 <div id="root">
@@ -490,7 +490,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.332"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.333"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -4391,7 +4391,304 @@ function fibSnoozeDays(count) {
   return b;
 }
 
-function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onReplyAll,onForward,onSendAgain,onDelete,onRecover,onDismissR2m,onR2mSeen,onR2mSnooze,onMarkRead,onSnooze,onSpam,onUnsubscribe,snoozeCount=0,onAddTag,onRemoveTag,onSelectContact,selAccounts=[],fadeOut=false,fadeOutFast=false,slideIn=false,slideOut=false,fadingAlert=null,onHeaderHeight,mobileBack,mobileBackLabel,cryptoStatus='idle'}) {
+// ─── Calendar events in a mail (v0.0.333) ─────────────────────────────────
+// An .ics attachment shows as a card above the mail's text, with one button
+// that puts the event in the calendar. No site may write in a calendar
+// itself, so the button hands the event over:
+//   • google: Google Calendar's own "new event" page, filled in, in the
+//     Google account the mail belongs to;
+//   • file: on an iPhone the event as a calendar page from our server, which
+//     iOS offers to add; elsewhere the .ics, for the computer's calendar app.
+function isCalendarAttachment(a) {
+  return /^(text\/calendar|application\/ics)\b/i.test(a.contentType || '') || /\.ics$/i.test(a.filename || '');
+}
+function icsLines(text) { return text.replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n').filter(Boolean); }
+// "DTSTART;TZID="Europe/Amsterdam":2026…" → { name, params, value }
+function icsProp(line) {
+  const m = line.match(/^([\w-]+)((?:;[\w-]+=(?:"[^"]*"|[^;:"]*)(?:,(?:"[^"]*"|[^;:,"]*))*)*):([\s\S]*)$/);
+  if (!m) return null;
+  const params = {};
+  for (const p of m[2].matchAll(/;([\w-]+)=("[^"]*"|[^;]*)/g)) params[p[1].toUpperCase()] = p[2].replace(/^"|"$/g, '');
+  return { name: m[1].toUpperCase(), params, value: m[3] };
+}
+const icsText = v => (v || '').replace(/\\([\;,nN])/g, (_, c) => /n/i.test(c) ? '\n' : c).trim();
+const VIEWER_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+function validTz(tz) { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } }
+// Offset (ms) of a time zone at a moment.
+function tzOffset(tz, ms) {
+  const p = {};
+  for (const x of new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(ms)) p[x.type] = +x.value;
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
+}
+function wallToMs(tz, wall) { const a = wall - tzOffset(tz, wall); return wall - tzOffset(tz, a); }
+// Outlook and Exchange use time zone names of their own; the file then
+// spells the rules out (VTIMEZONE): the last change before this time counts.
+function ruleOffset(zone, wall) {
+  let best = null;
+  for (const r of zone) {
+    const year = new Date(wall).getUTCFullYear();
+    for (const y of [year - 1, year]) {
+      let onset = r.start;
+      const rule = r.rrule && Object.fromEntries(r.rrule.split(';').map(x => x.split('=')));
+      const day = rule?.BYDAY?.match(/^([+-]?\d)(SU|MO|TU|WE|TH|FR|SA)$/);
+      if (rule?.BYMONTH && day) {
+        if (y < new Date(r.start).getUTCFullYear()) continue;
+        const n = +day[1], wd = ['SU','MO','TU','WE','TH','FR','SA'].indexOf(day[2]), mon = +rule.BYMONTH - 1;
+        const edge = new Date(Date.UTC(y, n > 0 ? mon : mon + 1, n > 0 ? 1 : 0));
+        const shift = n > 0 ? (wd - edge.getUTCDay() + 7) % 7 + 7 * (n - 1) : -((edge.getUTCDay() - wd + 7) % 7) + 7 * (n + 1);
+        onset = edge.getTime() + shift * 86400000 + (r.start % 86400000 + 86400000) % 86400000;
+      }
+      if (onset <= wall && (!best || onset > best.onset)) best = { onset, offset: r.offset };
+    }
+  }
+  return (best || zone[0]).offset;
+}
+// One DTSTART / DTEND → { day: true, wall } or { ms, tz }; `wall` is the
+// clock time as if it were UTC.
+function icsTime(prop, zones) {
+  const m = prop?.value.match(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)?(Z)?)?$/);
+  if (!m) return null;
+  const wall = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  if (m[4] === undefined) return { day: true, wall };
+  if (m[7]) return { ms: wall, tz: 'UTC' };
+  const id = prop.params.TZID || '';
+  const tz = [id, id.split('/').slice(-2).join('/')].find(t => t && validTz(t));
+  if (tz) return { ms: wallToMs(tz, wall), tz };
+  if (zones[id]?.length) return { ms: wall - ruleOffset(zones[id], wall), tz: VIEWER_TZ };
+  return { ms: wallToMs(VIEWER_TZ, wall), tz: VIEWER_TZ };
+}
+function icsDuration(v) {
+  const m = (v || '').match(/^\+?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);
+  return m ? ((+(m[1] || 0) * 7 + +(m[2] || 0)) * 24 * 3600 + +(m[3] || 0) * 3600 + +(m[4] || 0) * 60 + +(m[5] || 0)) * 1000 : 0;
+}
+// A calendar file → its events, each with a file of its own to hand over.
+// That file is no invitation any more: organiser and guests are left out,
+// so adding it can't send anyone an answer.
+function parseCalendar(text) {
+  const lines = icsLines(text), zones = {}, zoneLines = [], blocks = [];
+  let method = '', stack = [], block = null, zone = null, part = null;
+  for (const line of lines) {
+    const p = icsProp(line);
+    if (!p) continue;
+    if (p.name === 'BEGIN') {
+      const v = p.value.toUpperCase();
+      stack.push(v);
+      if (v === 'VEVENT') block = { lines: [], props: {} };
+      if (v === 'VTIMEZONE') zone = { id: '', parts: [] };
+      if (zone && (v === 'STANDARD' || v === 'DAYLIGHT')) part = { start: 0, offset: 0, rrule: '' };
+    }
+    if (stack.includes('VTIMEZONE')) zoneLines.push(line);
+    if (block && !/^(ATTENDEE|ORGANIZER)$/.test(p.name)) block.lines.push(line);
+    const here = stack[stack.length - 1];
+    if (p.name === 'END') {
+      const v = p.value.toUpperCase();
+      stack.pop();
+      if (v === 'VEVENT' && block) { blocks.push(block); block = null; }
+      if (part && (v === 'STANDARD' || v === 'DAYLIGHT')) { zone.parts.push(part); part = null; }
+      if (v === 'VTIMEZONE' && zone) { zones[zone.id] = zone.parts; zone = null; }
+    } else if (part) {
+      if (p.name === 'DTSTART') part.start = icsTime({ value: p.value.replace('Z', '') + 'Z', params: {} }, {})?.ms || 0;
+      if (p.name === 'RRULE') part.rrule = p.value;
+      const o = p.name === 'TZOFFSETTO' && p.value.match(/^([+-])(\d\d)(\d\d)/);
+      if (o) part.offset = (o[1] === '-' ? -1 : 1) * (+o[2] * 60 + +o[3]) * 60000;
+    } else if (here === 'VTIMEZONE' && p.name === 'TZID') zone.id = p.value;
+    else if (here === 'VEVENT' && block) { if (!block.props[p.name]) block.props[p.name] = p; }
+    else if (here === 'VCALENDAR' && p.name === 'METHOD') method = p.value.trim().toUpperCase();
+  }
+  if (method === 'REPLY' || method === 'COUNTER' || method === 'REFRESH') return []; // someone's answer, not an event
+  const byUid = new Map();
+  blocks.forEach((b, i) => {
+    const uid = b.props.UID?.value || 'event-' + i;
+    byUid.set(uid, [...(byUid.get(uid) || []), b]);
+  });
+  const events = [];
+  for (const [uid, group] of byUid) {
+    const main = group.find(b => !b.props['RECURRENCE-ID']) || group[0], p = main.props;
+    const start = icsTime(p.DTSTART, zones);
+    if (!start) continue;
+    let end = icsTime(p.DTEND, zones);
+    if (!end || !!end.day !== !!start.day) {
+      const len = icsDuration(p.DURATION?.value);
+      end = start.day ? { day: true, wall: start.wall + Math.max(len, 86400000) } : { ms: start.ms + len, tz: start.tz };
+    }
+    const url = icsText(p.URL?.value);
+    events.push({
+      uid, start, end,
+      title: icsText(p.SUMMARY?.value) || '(no title)',
+      location: icsText(p.LOCATION?.value).replace(/\s*\n\s*/g, ', '),
+      details: [icsText(p.DESCRIPTION?.value), /^https?:/i.test(url) ? url : ''].filter(Boolean).join('\n\n'),
+      rrule: p.RRULE && !p['RECURRENCE-ID'] ? p.RRULE.value : '',
+      irregular: group.length > 1 || !!p.EXDATE || !!p.RDATE,
+      cancelled: method === 'CANCEL' || /^CANCELLED$/i.test(p.STATUS?.value || ''),
+      ics: ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Convooz//Calendar//EN', 'CALSCALE:GREGORIAN', ...zoneLines, ...group.flatMap(b => b.lines), 'END:VCALENDAR', ''].map(icsFold).join('\r\n'),
+    });
+  }
+  return events.sort((a, b) => (a.start.ms ?? a.start.wall) - (b.start.ms ?? b.start.wall));
+}
+// At most 75 bytes a line, as the format asks; never inside a character.
+function icsFold(line) {
+  let out = '', n = 0;
+  for (const ch of line) {
+    const size = ch.codePointAt(0) < 128 ? 1 : ch.codePointAt(0) < 2048 ? 2 : ch.codePointAt(0) < 65536 ? 3 : 4;
+    if (n + size > 74) { out += '\r\n '; n = 1; }
+    out += ch; n += size;
+  }
+  return out;
+}
+function googleCalendarUrl(ev, account) {
+  const stamp = (ms, day) => { const s = new Date(ms).toISOString().replace(/[-:]/g, ''); return day ? s.slice(0, 8) : s.slice(0, 15); };
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: ev.title });
+  if (ev.start.day) q.set('dates', `${stamp(ev.start.wall, true)}/${stamp(ev.end.wall, true)}`);
+  else {
+    const tz = ev.start.tz === 'UTC' && !ev.rrule ? VIEWER_TZ : ev.start.tz, at = ms => stamp(ms + tzOffset(tz, ms));
+    q.set('dates', `${at(ev.start.ms)}/${at(ev.end.ms > ev.start.ms ? ev.end.ms : ev.start.ms + 3600000)}`);
+    q.set('ctz', tz);
+  }
+  if (ev.location) q.set('location', ev.location);
+  if (ev.details) q.set('details', ev.details.length > 1500 ? ev.details.slice(0, 1500) + '…' : ev.details);
+  if (ev.rrule) q.set('recur', 'RRULE:' + ev.rrule);
+  if (account) q.set('authuser', account);
+  return 'https://calendar.google.com/calendar/render?' + q;
+}
+function eventWhen(ev) {
+  const fmt = (ms, o, tz) => new Date(ms).toLocaleString('nl-NL', { ...o, timeZone: tz });
+  const D = { weekday: 'short', day: 'numeric', month: 'long' }, T = { hour: '2-digit', minute: '2-digit' };
+  const year = ms => new Date(ms).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {};
+  if (ev.start.day) {
+    const last = Math.max(ev.start.wall, ev.end.wall - 86400000);
+    const a = fmt(ev.start.wall, { ...D, ...year(ev.start.wall) }, 'UTC');
+    return last > ev.start.wall ? `${a} – ${fmt(last, { ...D, ...year(last) }, 'UTC')}` : `${a} · all day`;
+  }
+  const a = ev.start.ms, b = ev.end.ms, day = { ...D, ...year(a) };
+  if (b <= a) return `${fmt(a, day)} · ${fmt(a, T)}`;
+  return new Date(a).toDateString() === new Date(b).toDateString()
+    ? `${fmt(a, day)} · ${fmt(a, T)} – ${fmt(b, T)}`
+    : `${fmt(a, day)} ${fmt(a, T)} – ${fmt(b, { ...D, ...year(b) })} ${fmt(b, T)}`;
+}
+function eventRepeats(rrule) {
+  const r = Object.fromEntries(rrule.split(';').map(x => x.split('='))), n = +(r.INTERVAL || 1);
+  const unit = { DAILY: 'day', WEEKLY: 'week', MONTHLY: 'month', YEARLY: 'year' }[r.FREQ];
+  return !unit ? 'Repeats' : n > 1 ? `Repeats every ${n} ${unit}s` : `Repeats every ${unit}`;
+}
+function isIos() {
+  return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+function CalendarCard({event: ev, googleAccount}) {
+  const ios = isIos();
+  const [choice, setChoice] = useState(() => { try { return localStorage.getItem('convooz:calendar'); } catch { return null; } });
+  // Without a choice: the iPhone's own calendar there (it holds the Google
+  // ones too); elsewhere Google when a Google account is in use.
+  const target = choice || (ios || !googleAccount ? 'file' : 'google');
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef(null);
+  useEffect(() => {
+    if (!menu) return;
+    const h = e => { if (!menuRef.current?.contains(e.target)) setMenu(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [menu]);
+  // The page for iOS is made beforehand: a tap may only open a window
+  // right away.
+  const [page, setPage] = useState(null); // null | address | 'failed'
+  useEffect(() => {
+    if (!ios || target !== 'file' || ev.cancelled) return;
+    let cancelled = false;
+    const make = () => apiFetch('/calendar-file', { method: 'POST', body: JSON.stringify({ ics: ev.ics }) })
+      .then(r => { if (!cancelled) setPage(BACKEND_URL + r.path); })
+      .catch(() => { if (!cancelled) setPage('failed'); });
+    make();
+    const again = setInterval(make, 45 * 60000); // the address works for an hour
+    return () => { cancelled = true; clearInterval(again); };
+  }, [ev.ics, ios, target]);
+  const file = () => new Blob([ev.ics], { type: 'text/calendar' });
+  const name = `${safeFileName(ev.title, 'event')}.ics`;
+  const save = () => saveBlobAs(file(), name);
+  const share = () => {
+    const f = new File([file()], name, { type: 'text/calendar' });
+    if (navigator.canShare?.({ files: [f] })) navigator.share({ files: [f] }).catch(() => {});
+    else save();
+  };
+  const pick = t => { setChoice(t); setMenu(false); try { localStorage.setItem('convooz:calendar', t); } catch {} };
+  const tile = ev.start.day ? { ms: ev.start.wall, tz: 'UTC' } : { ms: ev.start.ms };
+  const over = (ev.start.day ? ev.end.wall - tzOffset(VIEWER_TZ, ev.end.wall) : ev.end.ms) < Date.now() && !ev.rrule;
+  const place = ev.location.match(/^https:\/\/\S+$/);
+  const main = 'flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-l whitespace-nowrap';
+  const icon = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M12 13v5M9.5 15.5h5"/></svg>;
+  const item = 'w-full text-left px-3 py-2 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2';
+  return (
+    <div className="convooz-event mx-4 mt-3 p-3 rounded-lg border border-gray-200 bg-white flex flex-wrap items-center gap-3">
+      <div className="w-11 flex-shrink-0 rounded-md border border-gray-200 overflow-hidden text-center" aria-hidden="true">
+        <div className={`text-white font-semibold uppercase leading-none py-1 ${ev.cancelled||over?'bg-gray-400':'bg-primary-600'}`} style={{fontSize:10}}>
+          {new Date(tile.ms).toLocaleString('nl-NL', { month: 'short', timeZone: tile.tz }).replace('.', '')}
+        </div>
+        <div className="text-lg font-semibold text-gray-800 leading-none py-1.5">
+          {new Date(tile.ms).toLocaleString('nl-NL', { day: 'numeric', timeZone: tile.tz })}
+        </div>
+      </div>
+      <div className="min-w-0 text-xs text-gray-500" style={{flex:'1 1 180px', overflowWrap:'anywhere'}}>
+        <div className={`text-sm font-semibold text-gray-900 leading-snug ${ev.cancelled?'line-through':''}`}>{ev.title}</div>
+        <div className="mt-0.5">{eventWhen(ev)}{over && !ev.cancelled ? ' · past' : ''}</div>
+        {ev.location && <div className="mt-0.5">{place
+          ? <a href={ev.location} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:underline">{ev.location}</a>
+          : ev.location}</div>}
+        {ev.rrule && <div className="mt-0.5">{eventRepeats(ev.rrule)}{ev.irregular && target === 'google' ? ' — some dates differ; check them in Google Calendar' : ''}</div>}
+      </div>
+      {ev.cancelled
+        ? <span className="text-xs font-medium text-red-600 flex-shrink-0">Cancelled</span>
+        : <div ref={menuRef} className="relative flex flex-shrink-0 max-w-full" style={ios ? {flex:'1 0 auto'} : {}}>
+            {target === 'google'
+              ? <a className={main} href={googleCalendarUrl(ev, googleAccount)} target="_blank" rel="noopener noreferrer">{icon}Add to Google Calendar</a>
+              : ios && page && page !== 'failed'
+                ? <a className={main} href={page} target="_blank" rel="noopener noreferrer">{icon}Add to calendar</a>
+                : <button className={main} disabled={ios && !page} onClick={ios ? share : save}>{ios && !page ? <Spinner size={13} className="!text-white/80"/> : icon}Add to calendar</button>}
+            <button onClick={()=>setMenu(v=>!v)} aria-label="Choose a calendar" aria-expanded={menu} title="Choose a calendar"
+              className="px-2 text-white bg-primary-600 hover:bg-primary-700 rounded-r border-l border-primary-400 flex items-center">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            {menu && (
+              <div className="absolute right-0 top-full mt-1 w-56 rounded-lg border border-gray-200 bg-white shadow-lg py-1 z-30">
+                {[['google', 'Google Calendar'], ['file', ios ? 'Calendar on this device' : 'Apple Calendar, Outlook (file)']].map(([t, label]) => (
+                  <button key={t} className={item} onClick={()=>pick(t)}>
+                    <span className="w-3 text-primary-600">{target === t ? '✓' : ''}</span>{label}
+                  </button>
+                ))}
+                {ios && <button className={item} onClick={()=>{setMenu(false);share();}}><span className="w-3"/>Share the file…</button>}
+              </div>
+            )}
+          </div>}
+    </div>
+  );
+}
+// The cards of one mail. An invitation often carries its event twice (in
+// the mail and as a file): one card per event.
+function CalendarCards({messageId, atts, cryptoStatus, googleAccount}) {
+  const [events, setEvents] = useState([]);
+  const [all, setAll] = useState(false);
+  const key = atts.map(a => a.index).join(',');
+  useEffect(() => {
+    setEvents([]); setAll(false);
+    if (cryptoStatus === 'locked') return;
+    let cancelled = false;
+    (async () => {
+      const found = new Map();
+      for (const a of atts) {
+        try {
+          const blob = await fetchAttachmentBlob(messageId, a.index, a.contentType);
+          for (const ev of parseCalendar(await blob.text())) if (!found.has(ev.uid)) found.set(ev.uid, ev);
+        } catch (e) { console.warn('[calendar] not readable:', e?.message || e); } // the file itself stays below the mail
+        if (cancelled) return;
+      }
+      setEvents([...found.values()]);
+    })();
+    return () => { cancelled = true; };
+  }, [messageId, key, cryptoStatus]);
+  return <>
+    {(all ? events : events.slice(0, 3)).map(ev => <CalendarCard key={ev.uid} event={ev} googleAccount={googleAccount}/>)}
+    {!all && events.length > 3 && <button onClick={()=>setAll(true)} className="mx-4 mt-2 text-xs text-primary-600 hover:underline">Show {events.length - 3} more {events.length === 4 ? 'event' : 'events'}</button>}
+  </>;
+}
+
+function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onReplyAll,onForward,onSendAgain,onDelete,onRecover,onDismissR2m,onR2mSeen,onR2mSnooze,onMarkRead,onSnooze,onSpam,onUnsubscribe,snoozeCount=0,onAddTag,onRemoveTag,onSelectContact,selAccounts=[],fadeOut=false,fadeOutFast=false,slideIn=false,slideOut=false,fadingAlert=null,onHeaderHeight,mobileBack,mobileBackLabel,cryptoStatus='idle',mailAccounts=[]}) {
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   const headerRef = useRef(null);
   const [headerH, setHeaderH] = useState(0);
@@ -4881,6 +5178,14 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
             </div>
           </div>
         )}
+        {/* v0.0.333 — a card per calendar event in the attachments. */}
+        {(() => {
+          const ics = isDraft ? [] : (enriched?.attachments || message.attachmentsMeta || []).filter(isCalendarAttachment);
+          if (!ics.length) return null;
+          const google = mailAccounts.filter(a => a.provider === 'gmail' || /@(gmail|googlemail)\.com$/i.test(a.email || ''));
+          const own = google.find(a => (a.email || '').toLowerCase() === (message.accountEmail || '').toLowerCase()) || google[0];
+          return <CalendarCards messageId={message.id} atts={ics} cryptoStatus={cryptoStatus} googleAccount={own?.email || ''}/>;
+        })()}
         {/* Sentinel used to detect when the alert banner scrolls out of view */}
         {(showAmberBanner||showBlueBanner)&&<div ref={alertSentinelRef} style={{height:1}}/>}
       </div>
@@ -11830,7 +12135,7 @@ function App({userId, onSignOut}) {
                       : (selTag || selectedContact?.name || "Contacts")
                     }/>
                 ):(
-                  <MessageDetail message={selectedMsg} contact={detailContact}
+                  <MessageDetail mailAccounts={mailAccounts} message={selectedMsg} contact={detailContact}
                     isDeleted={selMsg!==null&&deletedIds.includes(selMsg)}
                     msgTags={msgTags[selMsg]||[]} allTags={allKnownTags}
                     selAccounts={selAccounts}
@@ -11895,7 +12200,7 @@ function App({userId, onSignOut}) {
                   onSend={handleSend} onBeforeR2mSend={onBeforeR2mSend} onSaveDraft={handleSaveDraft} onDeleteDraft={handleDeleteDraft} onDraftSnooze={handleDraftSnooze} onDraftForget={handleDraftForget}
                   onClose={handleCloseCompose}/>
               ):(
-                <MessageDetail message={selectedMsg} contact={detailContact}
+                <MessageDetail mailAccounts={mailAccounts} message={selectedMsg} contact={detailContact}
                   isDeleted={selMsg!==null&&deletedIds.includes(selMsg)}
                   msgTags={msgTags[selMsg]||[]} allTags={allKnownTags}
                   selAccounts={selAccounts}
