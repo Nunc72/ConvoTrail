@@ -296,7 +296,8 @@ export async function registerMailAccountsRoutes(app: FastifyInstance) {
       // create-or-get each tag and drop message_tags rows.
       tags?: string[];
     };
-  }>("/mail-accounts/:id/send", auth, async (req, reply) => {
+    // v0.0.332 — room for the images inside body_html; the default is 1 MB.
+  }>("/mail-accounts/:id/send", { ...auth, bodyLimit: 35 * 1024 * 1024 }, async (req, reply) => {
     const { id } = req.params;
     const b = req.body || ({} as typeof req.body);
     if (!b.to || !b.to.trim()) return reply.badRequest("to required");
@@ -526,7 +527,13 @@ export async function registerMailAccountsRoutes(app: FastifyInstance) {
             fromEmailBlind, toEmailsBlind,
           ],
         );
-        const newMessageId = ins.rows[0]?.id;
+        // v0.0.332 — nothing inserted: a sync running right now stored this
+        // mail first. Use its row, or the timer and the tags get lost.
+        const newMessageId = ins.rows[0]?.id ?? (await pool.query<{ id: string }>(
+          `SELECT id FROM messages
+            WHERE user_id = $1 AND mail_account_id = $2 AND folder = $3 AND uid = $4 AND uidvalidity = $5`,
+          [req.authUser!.id, id, result.appended.folder, result.appended.uid, result.appended.uidValidity],
+        )).rows[0]?.id;
         // Arm revert-to-me if requested.
         if (newMessageId && typeof b.revert2me_days === "number" && b.revert2me_days >= 0) {
           try {

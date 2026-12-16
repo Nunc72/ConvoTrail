@@ -186,6 +186,26 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
     storage_key?: string | null;
     encrypted?: boolean;
   }
+  // v0.0.332 — who sent it and when: the quote header for a reopened draft
+  // whose original isn't in the app's list. The body comes from /body.
+  app.get<{ Params: { id: string } }>("/messages/:id", auth, async (req, reply) => {
+    const r = await requirePool().query<{
+      id: string; direction: string; date: Date;
+      from_email: string | null; from_name: string | null; subject: string | null;
+      from_email_enc: Buffer | null; from_name_enc: Buffer | null; subject_enc: Buffer | null;
+    }>(
+      `SELECT id, direction, date, from_email, from_name, subject, from_email_enc, from_name_enc, subject_enc
+         FROM messages WHERE id = $1 AND user_id = $2`,
+      [req.params.id, req.authUser!.id],
+    );
+    const m = r.rows[0];
+    if (!m) return reply.notFound();
+    const b64 = (v: Buffer | null) => (v ? v.toString("base64") : null);
+    return { message: {
+      ...m, from_email_enc: b64(m.from_email_enc), from_name_enc: b64(m.from_name_enc), subject_enc: b64(m.subject_enc),
+    } };
+  });
+
   app.get<{ Params: { id: string } }>(
     "/messages/:id/body", auth, async (req, reply) => {
       const pool = requirePool();

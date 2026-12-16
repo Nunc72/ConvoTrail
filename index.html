@@ -251,7 +251,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.331"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.332"/>
 </head>
 <body>
 <div id="root">
@@ -490,7 +490,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.331"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.332"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -2008,7 +2008,7 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
 
 const SIG_SEP = '\n\n';
 
-function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initToOverride="", initCC="", initBCC="", initTag=null, initMsgTags=[], allKnownTags=[], allKnownEmails=[], selAccounts=[], myEmails=[], mailAccounts=[], signatures=[], accountSigs={}, onSend, onBeforeR2mSend, onSaveDraft, onDeleteDraft, onDraftSnooze, onDraftForget, onClose, mobileBack, mobileBackLabel}) {
+function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initToOverride="", initCC="", initBCC="", initTag=null, initMsgTags=[], allKnownTags=[], allKnownEmails=[], selAccounts=[], myEmails=[], mailAccounts=[], signatures=[], accountSigs={}, onSend, onBeforeR2mSend, onSaveDraft, onDeleteDraft, onDraftSnooze, onDraftForget, loadSource, onClose, mobileBack, mobileBackLabel}) {
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   const isReplyAll  = !!replyTo && replyKind === 'reply-all';
   const isForward   = !!replyTo && replyKind === 'forward';
@@ -2066,7 +2066,11 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
   //     the user can edit / trim / interleave their reply with the
   //     original. No iframe, no body_html — just the old text-only
   //     flow Rik was used to.
-  const isRichHtml = !isAgain && !!(replyTo?.bodyHtml && /<img/i.test(replyTo.bodyHtml));
+  // v0.0.332 — a reopened draft of such a reply or forward only holds the
+  // typed text, so its original is fetched again (draftSrc, see below).
+  const [draftSrc, setDraftSrc] = useState(null);
+  const quoteSrc   = replyTo || draftSrc;
+  const isRichHtml = !isAgain && !!(quoteSrc?.bodyHtml && /<img/i.test(quoteSrc.bodyHtml));
   const initBody = draft?.body ?? (
     isAgain ? (replyTo.body || '') :
     replyTo && !isRichHtml ? `\n\n${quoteHeader(replyTo)}` : ""
@@ -2083,6 +2087,32 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
   // The mail this one follows up on: once it's sent, the Revert2me alert
   // over there can go. A forward isn't a follow-up.
   const followUpOf = sourceKind === 'forward' ? null : sourceId;
+
+  // v0.0.332 — the original of a reopened draft. A draft whose text already
+  // carries the quote (its divider line) needs nothing. Until it is known
+  // whether the original belongs below the text, Send waits: a forward used
+  // to go out without it. A changed subject makes a forward look like a
+  // "Send again"; only a sent mail can be sent again, so an incoming
+  // original still counts.
+  const mayHaveOriginal = !replyTo && !!draft?.replyToId && !/—{20,}/.test(draft.body || '');
+  const [srcState, setSrcState] = useState(mayHaveOriginal ? 'loading' : 'none'); // none | loading | error
+  const [srcTry,   setSrcTry]   = useState(0);
+  useEffect(() => {
+    if (!mayHaveOriginal) return;
+    let cancelled = false;
+    setSrcState('loading');
+    Promise.resolve().then(() => loadSource(draft.replyToId)).then(src => {
+      if (cancelled) return;
+      const belongs = sourceKind !== 'again' || src.dir === 'in';
+      if (belongs && /<img/i.test(src.bodyHtml || '')) setDraftSrc(src);
+      setSrcState('none');
+    }).catch(e => {
+      console.warn('[draft] original not loaded:', e?.message || e);
+      if (!cancelled) setSrcState(sourceKind === 'again' ? 'none' : 'error');
+    });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [srcTry]);
 
   // Compute initial auto-signature (only for new messages, not replies/drafts).
   // For a reply, the from-address must match the account the original mail
@@ -2230,6 +2260,10 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
   async function handleSendClick(withR2m = false) {
     if (!to.trim() || sending) return;
     if (attachments.some(a => a.uploading)) { setSendErr('Wait for uploads to finish…'); return; }
+    if (includeQuote && srcState !== 'none') {
+      setSendErr(srcState === 'loading' ? 'Original message is still loading…' : 'Original message not loaded — retry or exclude it');
+      return;
+    }
     // First-time gate: if this is a Revert2me-send, run the onboarding
     // dialog before flipping the sending state, so the OK button is the
     // explicit confirmation. Cancel = do nothing.
@@ -2257,11 +2291,11 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
       //      excluded the original from the send. Ship just the
       //      textarea content; no quote, no body_html.
       let plainBody, htmlBody = '';
-      if (replyTo && isRichHtml && includeQuote) {
-        plainBody = `${body}\n\n${quoteHeader(replyTo)}`;
+      if (isRichHtml && includeQuote) {
+        plainBody = `${body}\n\n${quoteHeader(quoteSrc)}`;
         htmlBody  = userTextToHtml(body)
-                  + quoteHtmlHeader(replyTo)
-                  + replyTo.bodyHtml;
+                  + quoteHtmlHeader(quoteSrc)
+                  + quoteSrc.bodyHtml;
       } else {
         plainBody = body;
       }
@@ -2656,7 +2690,7 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
               pane. The include-toggle on the divider lets the user
               drop the original from the send without retyping
               anything in the textarea. */}
-      {isRichHtml ? (
+      {isRichHtml || mayHaveOriginal ? (
         /* Inner wrapper: only an own scroll-container on desktop. On
            mobile the pane already has an outer scrollable area, so a
            second nested scroller would steal touch-handoff from it. */
@@ -2674,11 +2708,14 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
               e.target.style.height='auto';
               e.target.style.height = Math.max(160, e.target.scrollHeight) + 'px';
             }} placeholder="Write your message…"/>
-          <div className="border-t border-gray-200 flex-shrink-0">
+          {(isRichHtml || srcState !== 'none') && <div className="border-t border-gray-200 flex-shrink-0">
             <div className="px-4 py-2 text-xs bg-gray-50 flex items-center justify-between gap-2">
               <span className={includeQuote?'text-gray-500':'text-gray-400'}>
                 <span className="font-medium">Original message</span>
-                {!includeQuote && <span> — excluded from send</span>}
+                {!includeQuote ? <span> — excluded from send</span>
+                  : srcState === 'loading' ? <span> — loading…</span>
+                  : srcState === 'error' ? <span className="text-red-600"> — couldn't be loaded. <button
+                      onClick={()=>{setSendErr('');setSrcTry(n=>n+1);}} className="underline">Retry</button></span> : null}
               </span>
               <button
                 onClick={()=>setIncludeQuote(v=>!v)}
@@ -2689,8 +2726,8 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
                 {includeQuote ? '✓ Include' : '✕ Excluded'}
               </button>
             </div>
-            {includeQuote && <QuotePreviewFrame html={replyTo.bodyHtml} height={isMobile?280:400}/>}
-          </div>
+            {includeQuote && isRichHtml && <QuotePreviewFrame html={quoteSrc.bodyHtml} height={isMobile?280:400}/>}
+          </div>}
         </div>
       ) : (
         /* Non-rich path: keep the proven textarea-with-quote-inline
@@ -10282,15 +10319,20 @@ function App({userId, onSignOut}) {
   // conversion when it carries substantially more content than the
   // body_text alternative the sender shipped (newsletters typically
   // ship near-empty body_text).
-  async function ensureBodyForQuote(msg) {
+  // v0.0.332 — strict: throw instead of going on without the original
+  // (fetch failed, or encrypted and locked).
+  async function ensureBodyForQuote(msg, strict = false) {
     if (!msg || msg.draft) return msg;
     // If we already have body filled in but no bodyHtml, we still want to
     // try fetching HTML for the iframe preview. Otherwise short-circuit.
-    if (typeof msg.body === 'string' && typeof msg.bodyHtml === 'string') return msg;
+    // cid: images still need fetching, though.
+    if (typeof msg.body === 'string' && typeof msg.bodyHtml === 'string' && !/cid:/i.test(msg.bodyHtml)) return msg;
     try {
       const r = await apiFetch(`/messages/${msg.id}/body`);
-      if (!r) return msg;
+      if (!r) throw new Error('empty response');
       const masterKey = _masterKeyForDecrypt;
+      const locked = cryptoStatus === 'locked';
+      if (strict && locked) throw new Error('locked');
 
       // Resolve the plaintext body (decrypt if needed; empty on locked).
       let text = typeof r.text === 'string' ? r.text : '';
@@ -10345,8 +10387,9 @@ function App({userId, onSignOut}) {
         const inline = attachments.filter(a => a.cid && a.isInline);
         // Locked: can't decrypt encrypted attachments, leave cid refs
         // unresolved (broken-image icons) — consistent with rest of
-        // locked-state UX.
-        if (inline.length > 0 && masterKey) {
+        // locked-state UX. v0.0.332 — only when locked: without
+        // encryption the images used to be left out as well.
+        if (inline.length > 0 && !locked) {
           const replacements = await Promise.all(inline.map(async (att) => {
             try {
               const blob = await fetchAttachmentBlob(msg.id, att.index, att.contentType);
@@ -10381,9 +10424,29 @@ function App({userId, onSignOut}) {
       const attachmentsMeta = Array.isArray(r.attachments) && r.attachments.length ? r.attachments : msg.attachmentsMeta;
       return { ...msg, body: quoteBody, bodyHtml, attachmentsMeta };
     } catch (e) {
+      if (strict) throw e;
       console.warn('[reply/forward] /body fetch failed:', e?.message || e);
       return msg;
     }
+  }
+  // v0.0.332 — the mail a reopened draft answers or forwards. One that
+  // isn't in the list (older, not opened this session) comes by its id.
+  async function loadDraftSource(id) {
+    let msg = messageList.find(m => m.id === id && !m.draft);
+    if (!msg) {
+      const r = await apiFetch(`/messages/${id}`);
+      const raw = r.message;
+      if (_masterKeyForDecrypt) {
+        for (const k of ['from_email', 'from_name', 'subject']) {
+          if (!raw[k + '_enc']) continue;
+          const dec = await CONVOOZ_CRYPTO.decryptString(CONVOOZ_CRYPTO.b64.toBytes(raw[k + '_enc']), _masterKeyForDecrypt);
+          if (dec !== null) raw[k] = dec;
+        }
+      }
+      msg = { id: raw.id, dir: raw.direction, date: raw.date, subject: raw.subject || '', from: raw.from_email || '',
+              sender: raw.direction === 'out' && raw.from_name ? { name: raw.from_name } : null, attachmentsMeta: null };
+    }
+    return ensureBodyForQuote(msg, true);
   }
   async function handleReply(msg){const m=await ensureBodyForQuote(msg);setReplyTo(m);setReplyKind('reply');setComposeContact(null);setComposeDraft(null);setShowCompose(true);setMergeContact(null);if(isMobile)setMobileCol(2);}
   async function handleReplyAll(msg){const m=await ensureBodyForQuote(msg);setReplyTo(m);setReplyKind('reply-all');setComposeContact(null);setComposeDraft(null);setShowCompose(true);setMergeContact(null);if(isMobile)setMobileCol(2);}
@@ -11749,6 +11812,7 @@ function App({userId, onSignOut}) {
               <div style={{height:'100%', overflow:'hidden', position:'relative'}}>
                 {showCompose?(
                   <ComposePane key={`${replyKind??"x"}-${replyTo?.id??"x"}-${composeContact?.id??"x"}-${composeDraft?.id??"x"}-${tagComposeInit?.to??"x"}`}
+                    loadSource={loadDraftSource}
                     replyTo={replyTo} replyKind={replyKind} toContact={composeContact} draft={composeDraft}
                     myEmails={mailAccounts.map(a=>(a.email||'').toLowerCase())} mailAccounts={mailAccounts} mailAccounts={mailAccounts}
                     initTo={tagComposeInit?.to??""} initCC={tagComposeInit?.cc??""} initBCC={tagComposeInit?.bcc??""} initTag={tagComposeInit?.tag??null}
@@ -11820,6 +11884,7 @@ function App({userId, onSignOut}) {
             <div data-col="3" style={{width:colWidths[2]+"%",minWidth:"10%",overflow:"hidden"}} className="relative">
               {showCompose?(
                 <ComposePane key={`${replyKind??"x"}-${replyTo?.id??"x"}-${composeContact?.id??"x"}-${composeDraft?.id??"x"}-${tagComposeInit?.to??"x"}`}
+                  loadSource={loadDraftSource}
                   replyTo={replyTo} replyKind={replyKind} toContact={composeContact} draft={composeDraft}
                   myEmails={mailAccounts.map(a=>(a.email||'').toLowerCase())} mailAccounts={mailAccounts}
                   initTo={tagComposeInit?.to??""} initCC={tagComposeInit?.cc??""} initBCC={tagComposeInit?.bcc??""} initTag={tagComposeInit?.tag??null}
