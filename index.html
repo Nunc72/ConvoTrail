@@ -236,7 +236,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.329"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.330"/>
 </head>
 <body>
 <div id="root">
@@ -475,7 +475,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.329"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.330"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -2056,8 +2056,18 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
     isAgain ? (replyTo.body || '') :
     replyTo && !isRichHtml ? `\n\n${quoteHeader(replyTo)}` : ""
   );
+  // The mail this one came from; a reopened draft remembers it (v0.0.330).
+  // It doesn't remember how, so there the subject Compose gave it tells a
+  // reply ("Re:") and a forward ("Fwd:") from a mail being sent again.
+  const sourceId   = replyTo?.id || draft?.replyToId || null;
+  const sourceKind = replyTo ? replyKind
+    : /^\s*fwd?\s*:/i.test(draft?.subject || '') ? 'forward'
+    : /^\s*re\s*:/i.test(draft?.subject || '') ? 'reply' : 'again';
   // The mail this one answers, for threading — none for Send again.
-  const replyToId = (!isAgain && replyTo?.id) || null;
+  const replyToId  = sourceKind === 'again' ? null : sourceId;
+  // The mail this one follows up on: once it's sent, the Revert2me alert
+  // over there can go. A forward isn't a follow-up.
+  const followUpOf = sourceKind === 'forward' ? null : sourceId;
 
   // Compute initial auto-signature (only for new messages, not replies/drafts).
   // For a reply, the from-address must match the account the original mail
@@ -2245,6 +2255,7 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
         subject: subj, body: plainBody,
         body_html: htmlBody || undefined,
         reply_to_id: replyToId || undefined,
+        follow_up_of: followUpOf || undefined,
         // When we have attachments, they live on the draft — the backend needs
         // the draft id to pull them into the MIME and clean up afterwards.
         draft_id: attachments.length > 0 ? draftId : null,
@@ -2267,7 +2278,7 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
       mail_account_id: (mailAccounts||[]).find(a => (a.email||'').toLowerCase() === (from||'').toLowerCase())?.id || null,
       to: to || '', cc: (showCC?cc:'') || '', bcc: (showBCC?bcc:'') || '',
       subject: subj || '', body: body || '',
-      reply_to_id: replyToId,
+      reply_to_id: sourceId,
     };
     const r = await apiFetch('/drafts', { method: 'POST', body: JSON.stringify(body_) });
     const newId = r.draft?.id;
@@ -2402,7 +2413,7 @@ function ComposePane({replyTo, replyKind='reply', toContact, draft, initTo:initT
     return {
       from, to, cc: showCC ? cc : '', bcc: showBCC ? bcc : '',
       subject: subj, body,
-      reply_to_id: replyToId || undefined,
+      reply_to_id: sourceId || undefined,
       tags: msgTags,
     };
   }
@@ -10632,7 +10643,7 @@ function App({userId, onSignOut}) {
       else setMobileCol(0);
     }
   }
-  async function handleSend({from, to, cc, bcc, subject, body, body_html, reply_to_id, draft_id, draft_id_to_delete, tags, revert2me_days}) {
+  async function handleSend({from, to, cc, bcc, subject, body, body_html, reply_to_id, follow_up_of, draft_id, draft_id_to_delete, tags, revert2me_days}) {
     const acc = mailAccounts.find(a => (a.email||'').toLowerCase() === (from||'').toLowerCase());
     if (!acc) throw new Error(`Sending account "${from}" not found`);
     const result = await apiFetch(`/mail-accounts/${acc.id}/send`, {
@@ -10665,10 +10676,19 @@ function App({userId, onSignOut}) {
     // Replying counts as having dealt with the original — drop its New-mail
     // alert so the user doesn't have to click Seen separately. Same path as
     // the Seen button: optimistic flip + persistSeen mirrors to IMAP \Seen.
-    if (reply_to_id) {
+    // Incoming mail only: a sent one has a Revert2me alert instead.
+    if (reply_to_id && !messageList.some(m => m.id === reply_to_id && m.dir === 'out')) {
       setMessageList(prev => prev.map(m => m.id === reply_to_id ? { ...m, read: true } : m));
       persistSeen(reply_to_id);
     }
+    // v0.0.330 — likewise a Reply, Reply all or Send again is the follow-up
+    // a Revert2me alert asks for, so that alert goes too, also when it was
+    // snoozed. A timer that hasn't gone off yet keeps running. And when this
+    // mail was to get its own timer but couldn't be stored (the timer hangs
+    // on the stored row), the old alert stays: it's the only reminder left.
+    const alerted = follow_up_of && messageList.some(m => m.id === follow_up_of
+      && (m.revert2me || (m.r2mArmed && msgSnoozeCounts[m.id] > 0)));
+    if (alerted && (revert2me_days === undefined || result.appended)) handleDismissR2m(follow_up_of);
     handleCloseCompose();
     setActionToast(result.warning || 'Message sent');
     refreshData();
@@ -10682,13 +10702,12 @@ function App({userId, onSignOut}) {
     // lock sees them.
     if (cryptoStatus === 'unlocked') runEncryptionBackfill();
   }
-  function draftRequestBody({from, to, cc, bcc, subject, body, reply_to_id, tags}) {
+  function draftRequestBody({from, to, cc, bcc, subject, body, tags}) {
     const acc = mailAccounts.find(a => (a.email||'').toLowerCase() === (from||'').toLowerCase());
     return {
       mail_account_id: acc?.id || null,
       to: to || '', cc: cc || '', bcc: bcc || '',
       subject: subject || '', body: body || '',
-      reply_to_id: reply_to_id || null,
       tags: Array.isArray(tags) ? tags : [],
     };
   }
@@ -10705,7 +10724,9 @@ function App({userId, onSignOut}) {
       refreshData();
       return existingId;
     }
-    const r = await apiFetch('/drafts', { method: 'POST', body: JSON.stringify(body_) });
+    // The mail it came from is stored once, here. Later saves leave it out:
+    // saving a reopened reply used to wipe it (v0.0.330).
+    const r = await apiFetch('/drafts', { method: 'POST', body: JSON.stringify({ ...body_, reply_to_id: content.reply_to_id || null }) });
     lastSavedDraftIdRef.current = r.draft?.id ?? null;
     setActionToast('Draft saved');
     refreshData();
