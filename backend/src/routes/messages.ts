@@ -11,6 +11,7 @@ import { decrypt } from "../crypto.js";
 import { parseUserKeyHeader, encryptForUser } from "../userCrypto.js";
 import { downloadAttachmentBytes } from "../storage.js";
 import { requirePool } from "../db.js";
+import { findJunk, moveRows } from "../serverFolders.js";
 
 interface MessageImapRow {
   user_id: string;
@@ -496,6 +497,7 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
 
     let newFolder = m.folder;
     let newUid = m.uid;
+    let newValidity: string | null = null;
     let imapMoved = false;
     if (m.imap_host && m.imap_port && m.imap_cred_enc) {
       const client = new ImapFlow({
@@ -514,10 +516,14 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
           const lock = await client.getMailboxLock(m.folder);
           try {
             const moveRes = await client.messageMove(String(m.uid), trash.path, { uid: true });
-            const destUid = moveRes && (moveRes as { uidMap?: Map<number, number> }).uidMap?.get(m.uid);
+            const destUid = moveRes && (moveRes as { uidMap?: Map<number, number> }).uidMap?.get(Number(m.uid));
+            const destValidity = moveRes ? (moveRes as { uidValidity?: bigint | number }).uidValidity : undefined;
             if (destUid) {
               newFolder = trash.path;
               newUid = destUid;
+              // v0.0.337 — the row's UIDVALIDITY must be Trash's, or sync
+              // doesn't recognise the row and adds the mail a second time.
+              if (destValidity !== undefined) newValidity = destValidity.toString();
               imapMoved = true;
             }
           } finally { lock.release(); }
@@ -531,8 +537,11 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
 
     if (imapMoved) {
       await pool.query(
-        `UPDATE messages SET deleted_at = now(), folder = $1, uid = $2 WHERE id = $3`,
-        [newFolder, newUid, req.params.id],
+        `UPDATE messages SET deleted_at = now(), folder = $1, uid = $2,
+                uidvalidity = COALESCE($4, uidvalidity),
+                flags = COALESCE(flags, '{}'::jsonb) || jsonb_build_object('trashed_at', now())
+          WHERE id = $3`,
+        [newFolder, newUid, req.params.id, newValidity],
       );
     } else {
       await pool.query(
@@ -599,6 +608,32 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
     } finally {
       client.release();
     }
+
+    // v0.0.337 — also move it to the server's spam folder. Best-effort:
+    // if it fails, the next sync tries again (serverFolders.ts).
+    const a = await pool.query<{ id: string; folder: string; uid: number; uidvalidity: string | null; message_id: string | null; imap_host: string | null; imap_port: number | null; imap_user: string | null; imap_cred_enc: Buffer | null }>(
+      `SELECT m.id, m.folder, m.uid, m.uidvalidity::text AS uidvalidity, m.message_id, a.imap_host, a.imap_port, a.imap_user, a.imap_cred_enc
+         FROM messages m JOIN mail_accounts a ON a.id = m.mail_account_id
+        WHERE m.id = $1 AND COALESCE((m.flags->>'auto_purged')::boolean, false) = false`,
+      [req.params.id],
+    );
+    const row = a.rows[0];
+    if (row?.imap_host && row.imap_port && row.imap_cred_enc) {
+      const imap = new ImapFlow({
+        host: row.imap_host, port: row.imap_port, secure: true,
+        auth: { user: row.imap_user || "", pass: decrypt(row.imap_cred_enc) },
+        logger: false, socketTimeout: 20_000,
+      });
+      try {
+        await imap.connect();
+        const junk = findJunk(await imap.list());
+        if (junk && row.folder !== junk.path) await moveRows(imap, pool, [row], junk.path);
+      } catch (e) {
+        req.log.warn({ err: e, messageId: req.params.id }, "spam: IMAP move to spam folder failed; sync retries");
+      } finally {
+        imap.logout().catch(() => { /* ignore */ });
+      }
+    }
     return reply.code(204).send();
   });
 
@@ -640,6 +675,7 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
 
     let newFolder = m.folder;
     let newUid = m.uid;
+    let newValidity: string | null = null;
     let imapMoved = false;
     if (m.imap_host && m.imap_port && m.imap_cred_enc) {
       const client = new ImapFlow({
@@ -658,15 +694,19 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
         // DB-only recovers (no IMAP credentials, or a soft-delete that
         // pre-dates the move-on-delete behavior) still get their
         // deleted_at cleared below.
-        if (trash && m.folder === trash.path) {
+        // v0.0.337 — also out of the spam folder, where Spam now puts it.
+        const junk = findJunk(mailboxes);
+        if ((trash && m.folder === trash.path) || (junk && m.folder === junk.path)) {
           const dest = m.direction === 'out' ? sent : inbox;
           if (dest) {
             let movedUid: number | undefined;
             const lock = await client.getMailboxLock(m.folder);
             try {
               const moveRes = await client.messageMove(String(m.uid), dest.path, { uid: true });
-              const mapped = moveRes && (moveRes as { uidMap?: Map<number, number> }).uidMap?.get(m.uid);
+              const mapped = moveRes && (moveRes as { uidMap?: Map<number, number> }).uidMap?.get(Number(m.uid));
               if (typeof mapped === "number") movedUid = mapped;
+              const v = moveRes ? (moveRes as { uidValidity?: bigint | number }).uidValidity : undefined;
+              if (v !== undefined) newValidity = v.toString();
             } finally { lock.release(); }
 
             if (movedUid) {
@@ -682,6 +722,7 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
                   if (matched && matched.length > 0) {
                     newFolder = allMail.path;
                     newUid = matched[matched.length - 1];
+                    newValidity = String((client.mailbox as { uidValidity: bigint | number }).uidValidity);
                     imapMoved = true;
                   }
                 } finally { lock2.release(); }
@@ -707,8 +748,11 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
 
     if (imapMoved) {
       await pool.query(
-        `UPDATE messages SET deleted_at = NULL, folder = $1, uid = $2 WHERE id = $3`,
-        [newFolder, newUid, req.params.id],
+        `UPDATE messages SET deleted_at = NULL, folder = $1, uid = $2,
+                uidvalidity = COALESCE($4, uidvalidity),
+                flags = (COALESCE(flags, '{}'::jsonb) - 'trashed_at') - 'server_move_failed_at'
+          WHERE id = $3`,
+        [newFolder, newUid, req.params.id, newValidity],
       );
     } else {
       await pool.query(

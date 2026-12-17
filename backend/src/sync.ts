@@ -4,6 +4,7 @@ import { supabaseAdmin } from "./supabase.js";
 import { decrypt } from "./crypto.js";
 import { requirePool } from "./db.js";
 import { cleanupOrphanContacts } from "./contactCleanup.js";
+import { tidyServerFolders } from "./serverFolders.js";
 import { encryptForUser, encryptBytesForUser, blindIndexForUser } from "./userCrypto.js";
 import { uploadAttachment } from "./storage.js";
 import { randomUUID } from "node:crypto";
@@ -229,9 +230,10 @@ export async function syncAccount(
     imap_host: string; imap_port: number; imap_user: string; imap_cred_enc: Buffer | null;
     migrated_to_all_mail: boolean;
     last_sync_at: string | null;
+    retention_deleted_days: number | null; retention_spam_days: number | null;
   }>(
     `SELECT id, user_id, email, imap_host, imap_port, imap_user, imap_cred_enc,
-            migrated_to_all_mail, last_sync_at
+            migrated_to_all_mail, last_sync_at, retention_deleted_days, retention_spam_days
        FROM mail_accounts WHERE id = $1`,
     [accountId],
   );
@@ -751,6 +753,16 @@ export async function syncAccount(
       report(base + share, true);
     }
     report(0.9, true);
+
+    // v0.0.337 — move what Convooz deleted / marked as spam to the
+    // server's Trash / spam folder where that didn't happen yet, and
+    // erase per the account's retention settings. See serverFolders.ts.
+    // Best-effort: a failure here never fails the sync.
+    try {
+      await tidyServerFolders(client, pool, acc, mailboxes);
+    } catch (e) {
+      console.warn(`[sync] server-folder tidy failed:`, e instanceof Error ? e.message : e);
+    }
 
     // Restore r2m_state + message_tags that we snapshotted before the
     // All Mail migration delete above. Match by RFC message_id → new
