@@ -9,6 +9,10 @@
 //   3. In Trash longer than retention_deleted_days → erase it on the server
 //      and drop the row.
 //   4. In the spam folder longer than retention_spam_days → the same.
+// v0.0.339 — before those: mail received from a spam contact becomes spam
+// (contactSpam.ts), and mail that is no longer deleted but still sits in
+// the server's spam folder (its contact's Spam was unticked) moves back
+// to the inbox.
 //
 // Only rows Convooz knows are touched: other mail in the server's Trash or
 // spam folder is left to the server. The clock for 3 and 4 starts when the
@@ -19,6 +23,7 @@
 // Mails auto-purged by the 2000-mail cap are Convooz-only and never moved.
 import type { ImapFlow, ListResponse } from "imapflow";
 import type pg from "pg";
+import { markSpamFromSpamContacts } from "./contactSpam.js";
 
 export const MOVE_BATCH = 50;
 export const ERASE_BATCH = 200;
@@ -144,6 +149,44 @@ async function eraseRows(client: ImapFlow, pool: pg.Pool, folder: string, rows: 
   return gone.length;
 }
 
+/**
+ * Move rows back to the inbox. On Gmail the mail then lives in All Mail,
+ * the folder Convooz syncs: point the row there (found by Message-ID),
+ * else the next sync would add it a second time.
+ */
+async function restoreRows(client: ImapFlow, pool: pg.Pool, rows: Row[], mailboxes: ListResponse[]): Promise<number> {
+  const inbox = mailboxes.find(m => m.specialUse === "\\Inbox")?.path || "INBOX";
+  const moved = await moveRows(client, pool, rows, inbox);
+  const allMail = mailboxes.find(m => m.specialUse === "\\All");
+  const ids = rows.map(r => r.id);
+  await pool.query(
+    `UPDATE messages SET flags = (COALESCE(flags, '{}'::jsonb) - 'trashed_at') WHERE id = ANY($1::uuid[]) AND folder = $2`,
+    [ids, inbox],
+  );
+  if (!allMail || !moved) return moved;
+  const back = (await pool.query<Row>(
+    `SELECT ${ROW_COLS} FROM messages WHERE id = ANY($1::uuid[]) AND folder = $2 AND message_id IS NOT NULL`,
+    [ids, inbox],
+  )).rows;
+  if (!back.length) return moved;
+  const lock = await client.getMailboxLock(allMail.path);
+  try {
+    const box = client.mailbox;
+    const validity = box ? String(box.uidValidity) : null;
+    for (const r of back) {
+      const hit = (await client.search({ header: { "message-id": r.message_id! } }, { uid: true })) || [];
+      const uid = (hit as number[]).at(-1);
+      if (uid && validity) {
+        await pool.query(
+          `UPDATE messages SET folder = $1, uid = $2, uidvalidity = $3 WHERE id = $4`,
+          [allMail.path, uid, validity, r.id],
+        );
+      }
+    }
+  } finally { lock.release(); }
+  return moved;
+}
+
 export async function tidyServerFolders(
   client: ImapFlow,
   pool: pg.Pool,
@@ -157,13 +200,25 @@ export async function tidyServerFolders(
   const since = `COALESCE((flags->>'trashed_at')::timestamptz, deleted_at)`;
   const done: string[] = [];
 
+  const spammed = await markSpamFromSpamContacts(pool, acc.id);
+  if (spammed) done.push(`new-spam=${spammed}`);
+  if (junk) {
+    const r = await pool.query<Row>(
+      `SELECT ${ROW_COLS} FROM messages
+        WHERE mail_account_id = $1 AND deleted_at IS NULL AND folder = $2 AND ${notPurged} AND ${notFailed}
+        ORDER BY date DESC LIMIT ${MOVE_BATCH}`,
+      [acc.id, junk.path],
+    );
+    if (r.rows.length) done.push(`to-inbox=${await restoreRows(client, pool, r.rows, mailboxes)}/${r.rows.length}`);
+  }
+
   if (trash) {
     const r = await pool.query<Row>(
       `SELECT ${ROW_COLS} FROM messages
         WHERE mail_account_id = $1 AND deleted_at IS NOT NULL AND COALESCE(spam, false) = false
-          AND folder <> $2 AND folder <> $3 AND ${notPurged} AND ${notFailed}
+          AND folder <> $2 AND ${notPurged} AND ${notFailed}
         ORDER BY deleted_at DESC LIMIT ${MOVE_BATCH}`,
-      [acc.id, trash.path, junk?.path ?? ""],
+      [acc.id, trash.path],
     );
     if (r.rows.length) done.push(`to-trash=${await moveRows(client, pool, r.rows, trash.path)}/${r.rows.length}`);
   }

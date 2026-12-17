@@ -253,7 +253,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.338"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.339"/>
 </head>
 <body>
 <div id="root">
@@ -492,7 +492,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.338"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.339"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -2876,6 +2876,10 @@ function ContactEditForm({contact, contactTags, allKnownTags, isArchived, onSave
   const [isNews,    setIsNews]    = useState(!!contact.isNews);
   const [isNoReply, setIsNoReply] = useState(!!contact.isNoReply);
   const [isMuted,   setIsMuted]   = useState(!!contact.isMuted);
+  // v0.0.339 — Spam: on as soon as one mail of the contact was reported
+  // as spam. Ticked, all mail received from the contact is spam (erased
+  // after the account's spam period); unticked, it all loses the label.
+  const [isSpam,    setIsSpam]    = useState(contact.muteReason === 'spam');
   // After clicking Unmerge, the row for that email disappears and the
   // remaining rows shift up. The mouse pointer (or finger) stays in
   // place, so the next button slides in under it and immediately picks
@@ -2957,12 +2961,18 @@ function ContactEditForm({contact, contactTags, allKnownTags, isArchived, onSave
           <input type="checkbox" checked={archived} onChange={e=>setArchived(e.target.checked)} className="accent-primary-600"/>
           <span className="text-sm text-gray-700">Archive this contact</span>
         </label>
+        <label className="flex items-start gap-2 cursor-pointer">
+          <input type="checkbox" checked={isSpam} onChange={e=>setIsSpam(e.target.checked)} className="accent-primary-600 mt-0.5"/>
+          <span className="text-sm text-gray-700">Spam
+            <span className="block text-xs text-gray-400">All mail received from this contact is spam, and is erased after the spam period in your account settings.</span>
+          </span>
+        </label>
       </div>
       <div className="px-4 py-3 border-t border-gray-200 flex items-center gap-2 flex-shrink-0">
         <button onClick={onDelete} className="px-3 py-1.5 text-xs rounded bg-gray-100 hover:bg-red-100 text-red-500">Delete</button>
         <div className="flex-1"/>
         <button onClick={onCancel} className="px-4 py-1.5 text-xs rounded bg-gray-100 hover:bg-gray-200 text-gray-600">Cancel</button>
-        <button onClick={()=>onSave({name,org,primary,r2mDays:r2m,tags,archived,isNews,isNoReply,isMuted})}
+        <button onClick={()=>onSave({name,org,primary,r2mDays:r2m,tags,archived,isNews,isNoReply,isMuted,isSpam})}
           className="px-4 py-1.5 text-xs rounded bg-primary-600 hover:bg-primary-700 text-white font-medium">Save</button>
       </div>
     </div>
@@ -5441,10 +5451,61 @@ const FILTER_TABS = [
   { label: "Deleted", key: "deleted" },
 ];
 
+// v0.0.339 — swipe a mail row to the left on mobile: a short swipe shows
+// a red Delete button, a long one (past half the width) deletes at once.
+// Vertical scrolling stays with the browser (touch-action: pan-y).
+function SwipeToDelete({enabled, onDelete, children}) {
+  const [dx, setDx] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const t = useRef(null);
+  const box = useRef(null);
+  const OPEN = 84;
+  if (!enabled) return children;
+  const width = () => (box.current ? box.current.offsetWidth : 360);
+  function start(e) {
+    const p = e.touches[0];
+    t.current = { x: p.clientX, y: p.clientY, base: dx, axis: null };
+  }
+  function move(e) {
+    const s = t.current; if (!s) return;
+    const p = e.touches[0];
+    const ddx = p.clientX - s.x, ddy = p.clientY - s.y;
+    if (!s.axis) {
+      if (Math.abs(ddx) > 8 && Math.abs(ddx) > Math.abs(ddy)) s.axis = 'x';
+      else if (Math.abs(ddy) > 8) s.axis = 'y';
+      else return;
+    }
+    if (s.axis !== 'x') return;
+    setDragging(true);
+    setDx(Math.min(0, s.base + ddx));
+  }
+  function end() {
+    const s = t.current; t.current = null;
+    setDragging(false);
+    if (!s || s.axis !== 'x') return;
+    if (dx < -width() * 0.5) { setDx(-width()); setTimeout(onDelete, 180); }
+    else setDx(dx < -OPEN / 2 ? -OPEN : 0);
+  }
+  return (
+    <div ref={box} className="relative overflow-hidden">
+      <div className="absolute inset-0 flex justify-end" style={{background:'#ef4444'}}>
+        <button onClick={e=>{e.stopPropagation(); setDx(-width()); setTimeout(onDelete, 180);}}
+          className="h-full text-white text-sm font-medium" style={{width:OPEN}}>Delete</button>
+      </div>
+      <div onTouchStart={start} onTouchMove={move} onTouchEnd={end} onTouchCancel={end}
+        onClickCapture={e=>{ if (dx !== 0) { e.stopPropagation(); e.preventDefault(); setDx(0); } }}
+        className="relative bg-white"
+        style={{transform:`translateX(${dx}px)`, transition: dragging ? 'none' : 'transform 0.18s ease-out', touchAction:'pan-y'}}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect,onSelectDraft,onNewMsg,onEditContact,
                        contactTags,allTags,onAddContactTag,onRemoveContactTag,
                        emailFlags,archivedContacts,onToggleFlag,
-                       savedFilter,onFilterChange,onMarkManyRead,lazyFetching,arrowFocus,mobileBack,
+                       savedFilter,onFilterChange,onMarkManyRead,onDeleteMany,lazyFetching,arrowFocus,mobileBack,
                        trail,onTrailMore,onTrailServers}) {
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   const [nameHover,setNameHover]=useState(false);
@@ -5493,6 +5554,52 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
   // v0.0.317 — the trail shows the newest trail.shown mails (50, then +50
   // per Show more); the footer under the list offers the rest.
   const shownMsgs = useMemo(() => msgs.slice(0, (trail && trail.shown) || TRAIL_PAGE), [msgs, trail]);
+
+  // v0.0.339 — Select (desktop): tick mails, then Delete them in one go.
+  // Shift-click ticks a range. Not on Deleted (already deleted) or drafts.
+  const canPick = m => !m.draft && !deletedIds.includes(m.id);
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState(() => new Set());
+  const lastPick = useRef(null);
+  useEffect(() => { setPicking(false); setPicked(new Set()); lastPick.current = null; }, [contact && contact.id, filter]);
+  const pickable = shownMsgs.filter(canPick);
+  function togglePick(msg, shift) {
+    setPicked(prev => {
+      const n = new Set(prev);
+      const on = !n.has(msg.id);
+      if (shift && lastPick.current) {
+        const a = pickable.findIndex(m => m.id === lastPick.current), b = pickable.findIndex(m => m.id === msg.id);
+        if (a >= 0 && b >= 0) { for (const m of pickable.slice(Math.min(a, b), Math.max(a, b) + 1)) on ? n.add(m.id) : n.delete(m.id); return n; }
+      }
+      on ? n.add(msg.id) : n.delete(msg.id);
+      return n;
+    });
+    lastPick.current = msg.id;
+  }
+  const allPicked = pickable.length > 0 && pickable.every(m => picked.has(m.id));
+  const selectToggle = (filter !== 'deleted' && filter !== 'draft' && pickable.length > 0 || picking) ? (
+    <button onClick={() => { setPicking(v => !v); setPicked(new Set()); }}
+      className="ml-auto px-2.5 py-0.5 text-xs rounded-full text-gray-400 hover:text-gray-600">
+      {picking ? 'Cancel' : 'Select'}
+    </button>
+  ) : null;
+  const pickBar = picking ? (
+    <div className="mx-4 mt-3 px-3 py-2 rounded border border-gray-200 flex items-center gap-2 text-xs text-gray-600 flex-shrink-0"
+      style={{backgroundColor: 'var(--bg-card-soft)'}}>
+      <label className="flex items-center gap-1.5 cursor-pointer">
+        <input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map(m => m.id)))} className="accent-primary-600"/>
+        <span>All</span>
+      </label>
+      <span className="text-gray-400">{picked.size} selected</span>
+      <div className="ml-auto flex gap-2">
+        <button disabled={!picked.size}
+          onClick={() => { onDeleteMany?.([...picked]); setPicked(new Set()); setPicking(false); }}
+          className={`px-2 py-0.5 rounded font-medium ${picked.size ? 'bg-red-50 hover:bg-red-100 text-red-600' : 'bg-gray-100 text-gray-300'}`}>
+          Delete{picked.size ? ` ${picked.size}` : ''}
+        </button>
+      </div>
+    </div>
+  ) : null;
 
   // Arrow up / arrow down: walk through the visible (already-filtered
   // + sorted) thread. Only fires when arrowFocus === 'mails' so the
@@ -5706,7 +5813,8 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
               ? (msg.role === 'cc' ? 'CC ' : 'BCC ')
               : '';
             return (
-              <div key={msg.id+"::"+msg.contactId} data-msgid={msg.id} onClick={()=>isDraft?onSelectDraft(msg):onSelect(msg.id)}
+              <SwipeToDelete key={msg.id+"::"+msg.contactId} enabled={canPick(msg)} onDelete={()=>onDeleteMany?.([msg.id])}>
+              <div data-msgid={msg.id} onClick={()=>isDraft?onSelectDraft(msg):onSelect(msg.id)}
                 className={`py-2.5 border-b border-gray-100 cursor-pointer transition-colors
                   ${isSel?"bg-primary-50 border-l-2 border-l-primary-400":"hover:bg-gray-50"}
                   ${isDel?"opacity-60":""}
@@ -5730,6 +5838,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
                   <span className="text-xs text-gray-400 truncate flex-1 min-w-0">{(msg.snippet||msg.body||'').replace(/\n/g," ")}</span>
                 </div>
               </div>
+              </SwipeToDelete>
             );
           })}
           {trailFooter}
@@ -5784,7 +5893,7 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
           </button>
         </div>
         {/* Filter tabs */}
-        <div className="flex gap-0.5 flex-wrap mt-1">
+        <div className="flex gap-0.5 flex-wrap mt-1 items-center">
           {FILTER_TABS.map(({label, key:k})=>{
             const active=filter===k;
             const style=active?{now:"bg-primary-100 text-primary-700 font-semibold",all:"bg-gray-200 text-gray-700 font-semibold",
@@ -5794,9 +5903,10 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
             return <button key={k} onClick={()=>setFilterAndSave(k)}
               className={`convooz-thread-filter-tab px-2.5 py-0.5 text-xs rounded-full transition-colors ${style}`}>{label}</button>;
           })}
+          {selectToggle}
         </div>
       </div>
-      {actionableAlert}
+      {picking ? pickBar : actionableAlert}
       {/* Messages */}
       <div ref={listRef} className="flex-1 overflow-y-auto scroll">
         {msgs.length===0&&(lazyFetching
@@ -5812,12 +5922,16 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
           const dtPrefix = msg.dir === 'out' && (msg.role === 'cc' || msg.role === 'bcc')
             ? (msg.role === 'cc' ? 'CC ' : 'BCC ')
             : '';
+          const pickMode = picking && canPick(msg);
           return (
-            <div key={msg.id+"::"+msg.contactId} data-msgid={msg.id} onClick={()=>isDraft?onSelectDraft(msg):onSelect(msg.id)}
-              className={`py-2.5 border-b border-gray-100 cursor-pointer transition-colors
-                ${isSel?"bg-primary-50 border-l-2 border-l-primary-400":"hover:bg-gray-50"}
+            <div key={msg.id+"::"+msg.contactId} data-msgid={msg.id}
+              onClick={e=>pickMode?togglePick(msg,e.shiftKey):isDraft?onSelectDraft(msg):onSelect(msg.id)}
+              className={`relative py-2.5 border-b border-gray-100 cursor-pointer transition-colors ${picking?'select-none':''}
+                ${pickMode&&picked.has(msg.id)?"bg-primary-50":isSel&&!picking?"bg-primary-50 border-l-2 border-l-primary-400":"hover:bg-gray-50"}
                 ${isDel?"opacity-60":""}
-                ${isOut?"pl-10 pr-4":"pl-4 pr-4"}`}>
+                ${picking?(isOut?"pl-14 pr-4":"pl-9 pr-4"):(isOut?"pl-10 pr-4":"pl-4 pr-4")}`}>
+              {pickMode&&<input type="checkbox" checked={picked.has(msg.id)} readOnly
+                className="accent-primary-600 absolute pointer-events-none" style={{left:14,top:12}}/>}
               <div className="flex items-center justify-between gap-1 mb-0.5">
                 <div className="flex items-center gap-1.5 min-w-0">
                   {!msg.read&&!isDel&&!isDraft&&msg.dir==="in"&&<span className="w-1.5 h-1.5 rounded-full bg-primary-500 flex-shrink-0"/>}
@@ -10424,7 +10538,36 @@ function App({userId, onSignOut}) {
   }
   function handleRecover(id){
     setDeletedIds(prev=>prev.filter(x=>x!==id));
+    setMessageList(prev=>prev.map(m=>m.id===id&&m.spam?{...m,spam:false}:m));
     persistRecover(id);
+  }
+  // v0.0.339 — a contact's Spam status covers all mail received from it:
+  // on, it all lands in Deleted with the Spam chip; off, the spam-labelled
+  // mail comes back. Mirrors backend/src/contactSpam.ts.
+  function applyContactSpamLocally(contactId, on){
+    const ids = messageList
+      .filter(m => m.contactId === contactId && !m.draft && (on ? m.dir === 'in' : m.spam))
+      .map(m => m.id);
+    if (!ids.length) return;
+    const set = new Set(ids);
+    setMessageList(prev => prev.map(m => set.has(m.id) ? { ...m, spam: on } : m));
+    setDeletedIds(prev => on
+      ? [...prev, ...ids.filter(x => !prev.includes(x))]
+      : prev.filter(x => !set.has(x)));
+  }
+  // v0.0.339 — Delete for several mails at once (selection on desktop,
+  // swipe on mobile). Always the plain delete: no per-thread question.
+  async function handleDeleteMany(ids){
+    ids = ids.filter(id => !deletedIds.includes(id));
+    if (!ids.length) return;
+    setDeletedIds(prev => [...prev, ...ids]);
+    if (selMsg && ids.includes(selMsg)) setSelMsg(null);
+    setActionToast(ids.length === 1 ? 'Mail was deleted' : `${ids.length} mails were deleted`);
+    // A few at a time: every delete opens its own mail-server session.
+    const queue = [...ids];
+    await Promise.all([0, 1, 2].map(async () => {
+      while (queue.length) await persistDelete(queue.shift());
+    }));
   }
   function handleSpam(id){
     captureAlert(id);
@@ -10440,9 +10583,10 @@ function App({userId, onSignOut}) {
       setContactList(prev => prev.map(c =>
         c.id === msg.contactId ? { ...c, isMuted: true, muteReason: 'spam' } : c,
       ));
+      applyContactSpamLocally(msg.contactId, true);
     }
     navigateTo(nid,alwaysGo,'fade-fast');
-    setActionToast('Mail reported as spam · contact muted');
+    setActionToast('Reported as spam · all mail from this contact is spam now');
     // Single backend call does delete + spam flag + contact mute in one
     // transaction. On failure, revert all three local flips.
     apiFetch(`/messages/${id}/spam`, { method: 'PATCH' }).catch(e => {
@@ -11219,9 +11363,16 @@ function App({userId, onSignOut}) {
       refreshData();
     }
   }
-  function handleSaveContact({name,org,primary,r2mDays,tags,archived,isNews,isNoReply,isMuted}){
+  function handleSaveContact({name,org,primary,r2mDays,tags,archived,isNews,isNoReply,isMuted,isSpam}){
     const id = editingContact;
     const prevContact = contactList.find(c => c.id === id);
+    const wasSpam = prevContact?.muteReason === 'spam';
+    const spamChanged = typeof isSpam === 'boolean' && isSpam !== wasSpam;
+    if (spamChanged) {
+      // Spam on mutes the contact; off unmutes it (same as the backend).
+      isMuted = !!isSpam;
+      applyContactSpamLocally(id, !!isSpam);
+    }
     // Optimistic local update (covers the full form). If the user un-mutes
     // here we also clear muteReason so a stale "spam" tag doesn't survive.
     setContactList(prev=>prev.map(c=>{
@@ -11232,7 +11383,7 @@ function App({userId, onSignOut}) {
         isNews: !!isNews,
         isNoReply: !!isNoReply,
         isMuted: !!isMuted,
-        muteReason: isMuted ? c.muteReason : null,
+        muteReason: spamChanged ? (isSpam ? 'spam' : null) : (isMuted ? c.muteReason : null),
       };
     }));
     setConTags(prev=>({...prev,[id]:tags}));
@@ -11255,7 +11406,13 @@ function App({userId, onSignOut}) {
     if (prevContact && primary && primary !== prevContact.emails[0]) {
       body.primary_email = primary;
     }
+    if (spamChanged) body.spam = !!isSpam;
     apiFetch(`/contacts/${id}`, { method:'PATCH', body: JSON.stringify(body) })
+      .then(() => {
+        if (!spamChanged) return;
+        setActionToast(isSpam ? 'Contact marked as spam' : 'Contact is no longer spam');
+        refreshData();
+      })
       .catch(e => {
         setActionToast('Contact save failed: ' + e.message);
         refreshData();
@@ -11740,6 +11897,7 @@ function App({userId, onSignOut}) {
       savedFilter={contactFilter}
       onFilterChange={handleContactFilterChange}
       onMarkManyRead={handleMarkManyRead}
+      onDeleteMany={handleDeleteMany}
       lazyFetching={lazyFetchingContactId === selContact}
       trail={trails[selContact] || TRAIL_DEFAULT}
       onTrailMore={() => trailShowMore(selContact)}

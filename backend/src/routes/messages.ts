@@ -12,6 +12,7 @@ import { parseUserKeyHeader, encryptForUser } from "../userCrypto.js";
 import { downloadAttachmentBytes } from "../storage.js";
 import { requirePool } from "../db.js";
 import { findJunk, moveRows } from "../serverFolders.js";
+import { setContactSpam } from "../contactSpam.js";
 
 interface MessageImapRow {
   user_id: string;
@@ -587,11 +588,11 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
       // Mute the contact whose email this mail came from (only for
       // incoming mail — outgoing-as-spam doesn't make sense, but the
       // check is cheap).
+      // v0.0.339 — and with it all mail received from that contact
+      // becomes spam (contactSpam.ts).
       if (fromEmail) {
-        await client.query(
-          `UPDATE contacts c
-              SET is_muted = TRUE,
-                  mute_reason = 'spam'
+        const cs = await client.query<{ id: string }>(
+          `SELECT c.id FROM contacts c
             WHERE c.user_id = $1
               AND EXISTS (
                 SELECT 1 FROM contact_emails ce
@@ -599,6 +600,7 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
               )`,
           [userId, fromEmail],
         );
+        for (const c of cs.rows) await setContactSpam(client, userId, c.id, true);
       }
       await client.query("COMMIT");
     } catch (e) {
@@ -750,13 +752,19 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
       await pool.query(
         `UPDATE messages SET deleted_at = NULL, folder = $1, uid = $2,
                 uidvalidity = COALESCE($4, uidvalidity),
-                flags = (COALESCE(flags, '{}'::jsonb) - 'trashed_at') - 'server_move_failed_at'
+                flags = CASE WHEN spam THEN
+                          ((COALESCE(flags, '{}'::jsonb) - 'trashed_at') - 'server_move_failed_at') || '{"not_spam": true}'::jsonb
+                        ELSE (COALESCE(flags, '{}'::jsonb) - 'trashed_at') - 'server_move_failed_at' END,
+                spam = FALSE
           WHERE id = $3`,
         [newFolder, newUid, req.params.id, newValidity],
       );
     } else {
       await pool.query(
-        `UPDATE messages SET deleted_at = NULL WHERE id = $1`,
+        `UPDATE messages SET deleted_at = NULL,
+                flags = CASE WHEN spam THEN COALESCE(flags, '{}'::jsonb) || '{"not_spam": true}'::jsonb ELSE flags END,
+                spam = FALSE
+          WHERE id = $1`,
         [req.params.id],
       );
     }

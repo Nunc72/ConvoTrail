@@ -3,6 +3,7 @@ import { authPreHandler } from "../auth.js";
 import { requirePool } from "../db.js";
 import { supabaseWithJwt } from "../supabase.js";
 import { parseUserKeyHeader, encryptForUser } from "../userCrypto.js";
+import { setContactSpam } from "../contactSpam.js";
 
 export async function registerContactsRoutes(app: FastifyInstance) {
   const auth = { preHandler: authPreHandler };
@@ -17,6 +18,7 @@ export async function registerContactsRoutes(app: FastifyInstance) {
       is_news?: boolean; is_no_reply?: boolean; is_muted?: boolean;
       mute_reason?: string | null;
       archived?: boolean;
+      spam?: boolean;
       name?: string; org?: string | null; color?: string | null;
       r2m_days?: number; primary_email?: string;
     };
@@ -51,7 +53,7 @@ export async function registerContactsRoutes(app: FastifyInstance) {
     if (b.org   !== undefined)            patch.org   = (typeof b.org   === "string" && b.org.trim())   ? b.org.trim()   : null;
     if (b.color !== undefined)            patch.color = (typeof b.color === "string" && b.color.trim()) ? b.color.trim() : null;
     if (typeof b.r2m_days === "number" && Number.isFinite(b.r2m_days)) patch.r2m_days = Math.max(0, Math.min(30, Math.round(b.r2m_days)));
-    if (Object.keys(patch).length === 0 && !b.primary_email) return reply.badRequest("nothing to update");
+    if (Object.keys(patch).length === 0 && !b.primary_email && typeof b.spam !== "boolean") return reply.badRequest("nothing to update");
 
     const sb = supabaseWithJwt(req.authJwt!);
     if (Object.keys(patch).length > 0) {
@@ -84,6 +86,13 @@ export async function registerContactsRoutes(app: FastifyInstance) {
           vals,
         );
       }
+    }
+
+    // v0.0.339 — Spam on the contact card: all received mail of the
+    // contact becomes spam, or (unticked) loses the label. After the
+    // other fields, so a Mute in the same save can't undo it.
+    if (typeof b.spam === "boolean") {
+      await setContactSpam(requirePool(), req.authUser!.id, req.params.id, b.spam);
     }
 
     // primary_email is validated against contact_emails before being stored.
