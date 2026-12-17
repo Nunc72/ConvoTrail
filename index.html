@@ -253,7 +253,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.334"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.335"/>
 </head>
 <body>
 <div id="root">
@@ -492,7 +492,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.334"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.335"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -3024,6 +3024,30 @@ function SyncRing({progress, size=14}) {
         transform="rotate(-90 12 12)" style={{transition: "stroke-dasharray 300ms ease-out"}}/>
     </svg>
   );
+}
+
+// v0.0.335 — the ring's value between the backend's progress steps.
+// It glides to each reported value and, while nothing new comes in,
+// keeps creeping toward a point a little ahead (never past 97%), so it
+// doesn't stand still during a slow step. Never moves backwards.
+function useSmoothProgress(target) {
+  const [shown, setShown] = useState(target);
+  const ref = useRef(target);
+  useEffect(() => {
+    if (target == null) { ref.current = null; setShown(null); return; }
+    if (ref.current == null) { ref.current = 0; setShown(0); }
+    if (target >= 1) { ref.current = 1; setShown(1); return; }
+    const id = setInterval(() => {
+      const cur = ref.current ?? 0;
+      const catchingUp = cur < target;
+      const goal = catchingUp ? target : Math.min(0.97, target + 0.12);
+      const step = catchingUp ? Math.max(0.01, (goal - cur) * 0.25) : (goal - cur) * 0.03;
+      ref.current = Math.max(cur, Math.min(cur + step, goal));
+      setShown(ref.current);
+    }, 100);
+    return () => clearInterval(id);
+  }, [target]);
+  return shown;
 }
 
 // ─── Attachment preview helpers ───────────────────────────────────────────
@@ -10795,7 +10819,8 @@ function App({userId, onSignOut}) {
   const [syncProgress, setSyncProgress] = useState(null);
   const syncRunRef = useRef(null);
   const syncBusy = syncingIds.size > 0 || catchUpRunning;
-  const syncBusyTitle = syncProgress == null ? 'Syncing…' : `Syncing… ${Math.round(syncProgress * 100)}%`;
+  const shownSyncProgress = useSmoothProgress(syncProgress);
+  const syncBusyTitle = shownSyncProgress == null ? 'Syncing…' : `Syncing… ${Math.round(shownSyncProgress * 100)}%`;
   function newSyncRun() {
     return { ids: new Set(), pct: new Map(), more: new Map(), carry: 0, roundsDone: 0, display: 0, seen: false };
   }
@@ -10889,6 +10914,9 @@ function App({userId, onSignOut}) {
       }
     } finally {
       if (syncRunRef.current === run) syncRunRef.current = null;
+      // v0.0.335 — let the ring close before the button says Get mail again.
+      setSyncProgress(1);
+      await new Promise(r => setTimeout(r, 350));
       setSyncProgress(null);
       // v0.0.292 — single refresh at the very end. Whatever the loop
       // fetched (or would have fetched, if it broke early) is now
@@ -11884,7 +11912,7 @@ function App({userId, onSignOut}) {
             <button onClick={handleGetMail} disabled={mailAccounts.length===0 || syncBusy}
               title={mailAccounts.length===0 ? 'Add a mail account first' : syncBusy ? syncBusyTitle : 'Sync all accounts'}
               className={"flex items-center justify-center w-8 h-8 rounded-full hover:bg-gray-100 text-gray-500" + (syncBusy ? "" : " disabled:opacity-40")}>
-              {syncBusy ? <SyncRing progress={syncProgress} size={14}/> : <SyncIcon size={14}/>}
+              {syncBusy ? <SyncRing progress={shownSyncProgress} size={14}/> : <SyncIcon size={14}/>}
             </button>
             <button onClick={()=>{
               // Topbar +: never prefills recipient (always empty "To:"). Origin determines back routing.
@@ -12009,7 +12037,13 @@ function App({userId, onSignOut}) {
             <button onClick={handleGetMail} disabled={mailAccounts.length===0 || syncBusy}
               title={mailAccounts.length===0 ? 'Add a mail account first' : syncBusy ? syncBusyTitle : 'Sync all accounts now'}
               className={"flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-gray-100 hover:bg-gray-200 text-gray-600 font-medium" + (syncBusy ? "" : " disabled:opacity-50")}>
-              {syncBusy ? <><SyncRing progress={syncProgress} size={12}/><span>Syncing…</span></> : '↻ Get mail'}
+              {/* v0.0.335 — both labels share one grid cell, so the button
+                  keeps the width of the longer one and doesn't jump. */}
+              {syncBusy ? <SyncRing progress={shownSyncProgress} size={12}/> : <SyncIcon size={12}/>}
+              <span className="grid text-left">
+                <span style={{gridArea:'1/1'}} className={syncBusy ? 'invisible' : ''}>Get mail</span>
+                <span style={{gridArea:'1/1'}} className={syncBusy ? '' : 'invisible'} aria-hidden={!syncBusy}>Syncing…</span>
+              </span>
             </button>
             <button onClick={()=>handleNewMsg(null)}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-primary-600 hover:bg-primary-700 text-white font-medium">

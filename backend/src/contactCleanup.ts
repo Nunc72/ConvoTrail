@@ -27,37 +27,35 @@ import { requirePool } from "./db.js";
 
 export async function cleanupOrphanContacts(userId: string): Promise<number> {
   const pool = requirePool();
+  // v0.0.335: the set of addresses in use is built once per user and
+  // each contact is checked against it. The old form re-scanned every
+  // message (and its to_emails) per contact: 7–12 s on Rik's mailbox,
+  // run by every account at the end of each sync. Same result — checked
+  // against the old query on production and on 400 random test cases.
   const r = await pool.query(
-    `DELETE FROM contacts c
-      WHERE c.user_id = $1
-        AND NOT EXISTS (
-          SELECT 1
-            FROM contact_emails ce
-            JOIN messages m
-              ON m.user_id = c.user_id
-             AND (
-                   LOWER(m.from_email) = LOWER(ce.email)
-                   OR EXISTS (
-                     SELECT 1 FROM jsonb_array_elements(
-                                       COALESCE(m.to_emails, '[]'::jsonb)
-                                     ) te
-                      WHERE LOWER(te->>'email') = LOWER(ce.email)
-                   )
-                 )
-           WHERE ce.contact_id = c.id
-        )
-        AND NOT EXISTS (
-          SELECT 1
-            FROM contact_emails ce
-            JOIN drafts d ON d.user_id = c.user_id
-            CROSS JOIN LATERAL jsonb_array_elements(
-                     COALESCE(d.to_emails, '[]'::jsonb)
-                  || COALESCE(d.cc_emails, '[]'::jsonb)
-                  || COALESCE(d.bcc_emails, '[]'::jsonb)
-                 ) de
-           WHERE ce.contact_id = c.id
-             AND LOWER(btrim(de->>'email')) = LOWER(ce.email)
-        )`,
+    `WITH used AS (
+      SELECT LOWER(m.from_email) AS e FROM messages m
+       WHERE m.user_id = $1 AND m.from_email IS NOT NULL
+      UNION
+      SELECT LOWER(te->>'email') FROM messages m
+       CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.to_emails, '[]'::jsonb)) te
+       WHERE m.user_id = $1
+      UNION
+      SELECT LOWER(btrim(de->>'email')) FROM drafts d
+       CROSS JOIN LATERAL jsonb_array_elements(
+                COALESCE(d.to_emails, '[]'::jsonb)
+             || COALESCE(d.cc_emails, '[]'::jsonb)
+             || COALESCE(d.bcc_emails, '[]'::jsonb)) de
+       WHERE d.user_id = $1
+    )
+    DELETE FROM contacts c
+     WHERE c.user_id = $1
+       AND NOT EXISTS (
+         SELECT 1
+           FROM contact_emails ce
+           JOIN used u ON u.e = LOWER(ce.email)
+          WHERE ce.contact_id = c.id
+       )`,
     [userId],
   );
   return r.rowCount ?? 0;
