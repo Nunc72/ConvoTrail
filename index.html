@@ -253,7 +253,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.333"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.334"/>
 </head>
 <body>
 <div id="root">
@@ -492,7 +492,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.333"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.334"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -1428,7 +1428,8 @@ function SettingsModal({onClose, initialTab='profile', signatures, setSignatures
     if (!macSelectedId || macSelectedId === 'new') return;
     setMacBusy('sync'); setMacSyncResult(null);
     try {
-      const r = await apiFetch(`/mail-accounts/${macSelectedId}/sync`, { method:'POST' });
+      // v0.0.334 — the same streamed route as the main Sync button.
+      const r = await apiSyncAccount(macSelectedId);
       setMacSyncResult(r);
       await macRefresh(); onMailAccountsChanged?.();
     } catch (e) { setMacSyncResult({ ok:false, error: e.message }); }
@@ -4868,9 +4869,10 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
       setResolvedHtml(enriched.html);
       return;
     }
-    if (cryptoStatus !== 'unlocked' || !_masterKeyForDecrypt) {
-      // Locked: don't fetch encrypted blobs (we can't decrypt them).
-      // Render html as-is; cid: refs will show broken-image icons.
+    // v0.0.334 — only a locked session skips this (it can't decrypt).
+    // Without encryption ('unset') the images were never fetched, so
+    // every inline image in the reading pane stayed empty.
+    if (cryptoStatus === 'locked' || (cryptoStatus === 'unlocked' && !_masterKeyForDecrypt)) {
       setResolvedHtml(enriched.html);
       return;
     }
@@ -4885,7 +4887,7 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
     let cancelled = false;
     const createdUrls = [];
     (async () => {
-      const replacements = await Promise.all(cidsToResolve.map(async ({ cid, index, contentType }) => {
+      const one = async ({ cid, index, contentType }) => {
         try {
           const blob = await fetchAttachmentBlob(message.id, index, contentType);
           const url = URL.createObjectURL(blob);
@@ -4894,7 +4896,13 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
         } catch {
           return { cid, url: null };
         }
-      }));
+      };
+      // Encrypted images come from Storage and can load side by side.
+      // Otherwise each one makes the backend fetch the whole mail over
+      // IMAP, so those go one at a time.
+      let replacements = [];
+      if (cryptoStatus === 'unlocked') replacements = await Promise.all(cidsToResolve.map(one));
+      else for (const c of cidsToResolve) { if (cancelled) break; replacements.push(await one(c)); }
       if (cancelled) {
         createdUrls.forEach(u => URL.revokeObjectURL(u));
         return;
