@@ -91,6 +91,41 @@ export async function sendMail(input: SendInput): Promise<SendResult> {
     return { ok: false, error: `MIME build failed: ${e instanceof Error ? e.message : String(e)}` };
   }
 
+  // v0.0.336 — the IMAP login (and folder list) for the Sent copy now
+  // starts alongside the SMTP send instead of after it. Nothing is
+  // appended until SMTP has accepted the mail; if SMTP fails the IMAP
+  // session is simply closed. Timings go to the log per step.
+  const t0 = Date.now();
+  const ms = () => Date.now() - t0;
+  const timing: string[] = [];
+  const client = new ImapFlow({
+    host: input.imap.host,
+    port: input.imap.port,
+    secure: true,
+    auth: { user: input.imap.user, pass: input.imap.pass },
+    logger: false,
+    socketTimeout: 15_000,
+  });
+  const closeImap = () => { client.logout().catch(() => { /* ignore */ }); };
+  const imapReady: Promise<{ ok: true; folder: string; allMailPath: string | null } | { ok: false; error: unknown }> = (async () => {
+    await client.connect();
+    let folder = input.sentFolder || "";
+    let allMailPath: string | null = null;
+    if (!folder) {
+      const list = await client.list();
+      folder = list.find(m => m.specialUse === "\\Sent")?.path || "Sent";
+      // Detect Gmail's "All Mail" so we can re-anchor the DB row to the
+      // canonical folder our sync targets. Without this the row lands
+      // under [Gmail]/Sent Mail and the next sync's All Mail migration
+      // block sweeps it out (it only keeps allMail + trash paths), so
+      // sent mail vanished from the UI minutes after it was sent.
+      allMailPath = list.find(m => m.specialUse === "\\All")?.path || null;
+    }
+    timing.push(`imap-ready=${ms()}`);
+    return { ok: true as const, folder, allMailPath };
+  })().catch(error => ({ ok: false as const, error }));
+  const logTiming = () => console.log(`[send] ${timing.join(" ")} total=${ms()}ms`);
+
   // 2. Send via SMTP (raw)
   const smtp = nodemailer.createTransport({
     host: input.smtp.host,
@@ -108,7 +143,9 @@ export async function sendMail(input: SendInput): Promise<SendResult> {
       },
       raw,
     });
+    timing.push(`smtp=${ms()}`);
   } catch (e: unknown) {
+    imapReady.then(closeImap);
     return { ok: false, error: `SMTP: ${e instanceof Error ? e.message : String(e)}` };
   }
 
@@ -116,29 +153,12 @@ export async function sendMail(input: SendInput): Promise<SendResult> {
   //    Folder path must match what sync.ts uses (SPECIAL-USE \\Sent) so the
   //    row we insert here dedups against the same row when sync later runs.
   //    iCloud calls it "Sent Messages"; generic IMAP typically "Sent".
-  const client = new ImapFlow({
-    host: input.imap.host,
-    port: input.imap.port,
-    secure: true,
-    auth: { user: input.imap.user, pass: input.imap.pass },
-    logger: false,
-    socketTimeout: 15_000,
-  });
   try {
-    await client.connect();
-    let folder = input.sentFolder || "";
-    let allMailPath: string | null = null;
-    if (!folder) {
-      const list = await client.list();
-      folder = list.find(m => m.specialUse === "\\Sent")?.path || "Sent";
-      // Detect Gmail's "All Mail" so we can re-anchor the DB row to the
-      // canonical folder our sync targets. Without this the row lands
-      // under [Gmail]/Sent Mail and the next sync's All Mail migration
-      // block sweeps it out (it only keeps allMail + trash paths), so
-      // sent mail vanished from the UI minutes after it was sent.
-      allMailPath = list.find(m => m.specialUse === "\\All")?.path || null;
-    }
+    const ready = await imapReady;
+    if (!ready.ok) throw ready.error;
+    const { folder, allMailPath } = ready;
     const res = await client.append(folder, raw, ["\\Seen"]);
+    timing.push(`append=${ms()}`);
     if (res && typeof res.uid === "number" && typeof res.uidValidity !== "undefined") {
       // Gmail: APPEND to Sent also makes the message appear in All Mail
       // (with the \Sent label, since they're the same mail under two
@@ -161,8 +181,9 @@ export async function sendMail(input: SendInput): Promise<SendResult> {
               allMailUid = matched[matched.length - 1];
             }
           } finally { lock.release(); }
+          timing.push(`allmail=${ms()}`);
           if (typeof allMailUid === "number" && typeof allMailUidValidity === "number") {
-            await client.logout();
+            closeImap(); logTiming();
             return {
               ok: true, messageId,
               appended: { folder: allMailPath, uid: allMailUid, uidValidity: allMailUidValidity },
@@ -172,17 +193,17 @@ export async function sendMail(input: SendInput): Promise<SendResult> {
           /* fall through to Sent-folder reference below */
         }
       }
-      await client.logout();
+      closeImap(); logTiming();
       return {
         ok: true, messageId,
         appended: { folder, uid: res.uid, uidValidity: Number(res.uidValidity) },
       };
     }
-    await client.logout();
+    closeImap(); logTiming();
     // Server doesn't support UIDPLUS — skip DB insert; next sync will pick it up.
     return { ok: true, messageId, appended: null, warning: "Saved to Sent (no UIDPLUS — message will appear after next sync)" };
   } catch (e: unknown) {
-    try { await client.logout(); } catch { /* ignore */ }
+    closeImap(); logTiming();
     return {
       ok: true, messageId, appended: null,
       warning: `Mail sent, but saving to Sent folder failed: ${e instanceof Error ? e.message : String(e)}`,

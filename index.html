@@ -253,7 +253,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.335"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.336"/>
 </head>
 <body>
 <div id="root">
@@ -492,7 +492,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.335"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.336"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -11091,9 +11091,11 @@ function App({userId, onSignOut}) {
       }),
     });
     // No-attachment drafts are still deleted client-side for simplicity.
-    if (draft_id_to_delete) {
-      try { await apiFetch(`/drafts/${draft_id_to_delete}`, { method: 'DELETE' }); } catch { /* ignore */ }
-    }
+    // v0.0.336 — the mail is sent; removing its draft needn't hold up
+    // closing the window. refreshData below waits for it.
+    const draftGone = draft_id_to_delete
+      ? apiFetch(`/drafts/${draft_id_to_delete}`, { method: 'DELETE' }).catch(() => {})
+      : Promise.resolve();
     // Replying counts as having dealt with the original — drop its New-mail
     // alert so the user doesn't have to click Seen separately. Same path as
     // the Seen button: optimistic flip + persistSeen mirrors to IMAP \Seen.
@@ -11112,7 +11114,7 @@ function App({userId, onSignOut}) {
     if (alerted && (revert2me_days === undefined || result.appended)) handleDismissR2m(follow_up_of);
     handleCloseCompose();
     setActionToast(result.warning || 'Message sent');
-    refreshData();
+    draftGone.then(() => refreshData());
     // v0.0.275 — kick the encryption backfill as soon as a sent row
     // could have landed. With v0.0.275's locked-state guard on /send,
     // we know the user must have been unlocked for the request to

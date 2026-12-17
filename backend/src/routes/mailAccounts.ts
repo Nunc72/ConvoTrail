@@ -311,10 +311,30 @@ export async function registerMailAccountsRoutes(app: FastifyInstance) {
     // attachment filenames straight from the plaintext columns. Sync
     // hits the same trap via the X-User-Key header — see the matching
     // guard in syncAccount call below.
-    const hasCrypto = await pool.query<{ exists: boolean }>(
-      `SELECT EXISTS(SELECT 1 FROM user_crypto WHERE user_id = $1) AS exists`,
-      [req.authUser!.id],
-    );
+    // v0.0.336 — the three lookups before sending run side by side.
+    const [hasCrypto, r, rr] = await Promise.all([
+      pool.query<{ exists: boolean }>(
+        `SELECT EXISTS(SELECT 1 FROM user_crypto WHERE user_id = $1) AS exists`,
+        [req.authUser!.id],
+      ),
+      pool.query<{
+        user_id: string; email: string; display_name: string | null;
+        imap_host: string | null; imap_port: number | null; imap_user: string | null; imap_cred_enc: Buffer | null;
+        smtp_host: string | null; smtp_port: number | null; smtp_user: string | null; smtp_cred_enc: Buffer | null;
+      }>(
+        `SELECT user_id, email, display_name,
+                imap_host, imap_port, imap_user, imap_cred_enc,
+                smtp_host, smtp_port, smtp_user, smtp_cred_enc
+           FROM mail_accounts WHERE id = $1`,
+        [id],
+      ),
+      b.reply_to_id
+        ? pool.query<{ message_id: string | null }>(
+            `SELECT message_id FROM messages WHERE id = $1 AND user_id = $2`,
+            [b.reply_to_id, req.authUser!.id],
+          )
+        : Promise.resolve(null),
+    ]);
     if (hasCrypto.rows[0]?.exists) {
       const hdr = req.headers["x-user-key"];
       if (!hdr || (typeof hdr === "string" && hdr.trim() === "")) {
@@ -329,17 +349,6 @@ export async function registerMailAccountsRoutes(app: FastifyInstance) {
       }
     }
 
-    const r = await pool.query<{
-      user_id: string; email: string; display_name: string | null;
-      imap_host: string | null; imap_port: number | null; imap_user: string | null; imap_cred_enc: Buffer | null;
-      smtp_host: string | null; smtp_port: number | null; smtp_user: string | null; smtp_cred_enc: Buffer | null;
-    }>(
-      `SELECT user_id, email, display_name,
-              imap_host, imap_port, imap_user, imap_cred_enc,
-              smtp_host, smtp_port, smtp_user, smtp_cred_enc
-         FROM mail_accounts WHERE id = $1`,
-      [id],
-    );
     if (r.rows.length === 0) return reply.notFound();
     const acc = r.rows[0];
     if (acc.user_id !== req.authUser!.id) return reply.forbidden();
@@ -348,13 +357,7 @@ export async function registerMailAccountsRoutes(app: FastifyInstance) {
 
     // Threading: resolve RFC Message-ID of the message we are replying to (if any)
     let inReplyTo: string | null = null;
-    if (b.reply_to_id) {
-      const rr = await pool.query<{ message_id: string | null }>(
-        `SELECT message_id FROM messages WHERE id = $1 AND user_id = $2`,
-        [b.reply_to_id, req.authUser!.id],
-      );
-      if (rr.rows[0]?.message_id) inReplyTo = rr.rows[0].message_id;
-    }
+    if (rr?.rows[0]?.message_id) inReplyTo = rr.rows[0].message_id;
 
     // Pull draft attachments (if any) from storage before we send.
     let draftAttachments: { filename: string; content: Buffer; contentType?: string }[] = [];
@@ -368,18 +371,17 @@ export async function registerMailAccountsRoutes(app: FastifyInstance) {
         [b.draft_id, req.authUser!.id],
       );
       draftStorageKeys = r2.rows.map(x => x.storage_key);
-      for (const row of r2.rows) {
+      // Downloaded side by side; the order of the attachments is kept.
+      const fetched = await Promise.all(r2.rows.map(async row => {
         try {
           const bytes = await downloadAttachmentBytes(row.storage_key);
-          draftAttachments.push({
-            filename: row.filename,
-            content: bytes,
-            contentType: row.content_type || undefined,
-          });
+          return { filename: row.filename, content: bytes, contentType: row.content_type || undefined };
         } catch (e) {
           req.log.warn({ err: e, key: row.storage_key }, "send: attachment fetch failed");
+          return null;
         }
-      }
+      }));
+      draftAttachments = fetched.filter((a): a is NonNullable<typeof a> => a !== null);
     }
 
     const result = await sendMail({
