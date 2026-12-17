@@ -73,8 +73,8 @@ export async function moveRows(client: ImapFlow, pool: pg.Pool, rows: Row[], des
         const okIds = new Set(ok.map(r => r.id));
         failed.push(...list.filter(r => !okIds.has(r.id)).map(r => r.id));
         list.splice(0, list.length, ...ok);
-        if (!list.length) continue;
-        const res = await client.messageMove(list.map(r => r.uid).join(","), dest, { uid: true });
+        // (No early `continue` here: the failed rows still need marking below.)
+        const res = list.length ? await client.messageMove(list.map(r => r.uid).join(","), dest, { uid: true }) : false;
         const map = res ? (res as { uidMap?: Map<number, number> }).uidMap : undefined;
         const validity = res ? (res as { uidValidity?: bigint | number }).uidValidity : undefined;
         for (const r of list) {
