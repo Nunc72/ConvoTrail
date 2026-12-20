@@ -1,9 +1,9 @@
-# ConvoTrail — handover
+# Convooz — handover
 
 _Last updated: 2026-04-24, v0.0.58_
 
 A conversation-centric email client. Mail stays on IMAP (Gmail/iCloud/own);
-ConvoTrail adds grouping per contact, tags, revert-to-me, merge/unmerge,
+Convooz adds grouping per contact, tags, revert-to-me, merge/unmerge,
 and a shared-across-devices UI on top of existing mailboxes.
 
 ## Live endpoints
@@ -37,7 +37,7 @@ and a shared-across-devices UI on top of existing mailboxes.
 
 - Signup is **invite-only**. Disable "Allow new users to sign up" in Supabase Auth settings.
 - Admin (`rik@tuithof.com`) was bootstrapped via admin API. Current password: see password manager.
-- To invite: in `backend/`, run `npm run invite -- user@example.com`. Supabase sends a magic-link email; the user lands in ConvoTrail authenticated with no password set. **Known gap**: user must then go through Forgot-password flow to set one. Planned fix: detect this state and prompt "set a password" automatically.
+- To invite: in `backend/`, run `npm run invite -- user@example.com`. Supabase sends a magic-link email; the user lands in Convooz authenticated with no password set. **Known gap**: user must then go through Forgot-password flow to set one. Planned fix: detect this state and prompt "set a password" automatically.
 - Supabase free email rate limit: **4/hour, 30/day**. Plenty for testing, but beyond ~3 parallel new invites you'll hit it. Workaround: admin sets password directly via admin API (there's a one-off `setpw.ts` pattern in git history — write a `npm run set-password` script when routinely needed), or configure external SMTP (Resend) in Supabase Auth.
 
 ## Local dev

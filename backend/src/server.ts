@@ -119,7 +119,7 @@ await registerCalendarFileRoutes(app);
 
 try {
   await app.listen({ port: config.port, host: config.host });
-  app.log.info(`ConvoTrail backend listening on http://${config.host}:${config.port}`);
+  app.log.info(`Convooz backend listening on http://${config.host}:${config.port}`);
 } catch (err) {
   app.log.error(err);
   process.exit(1);

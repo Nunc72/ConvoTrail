@@ -1,4 +1,4 @@
-# ConvoTrail backend
+# Convooz backend
 
 Fastify (TypeScript) API + IMAP/SMTP proxy + sync-engine.
 

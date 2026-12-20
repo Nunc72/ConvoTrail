@@ -1,4 +1,4 @@
-# ConvoTrail — feature roadmap
+# Convooz — feature roadmap
 
 _Last updated: 2026-04-24, v0.0.58_
 
@@ -183,14 +183,14 @@ Total Tier 3: ~1 week + sensible spacing for monitoring/iterations.
 | Retention | 90 days for deleted → EXPUNGE | 2026-04-19 |
 | Sync scope | INBOX + Sent, last 90 days, cap 100/folder/sync | 2026-04-19 |
 | Initial sync depth | 90 days | 2026-04-19 |
-| Auth model | Eigen ConvoTrail-wachtwoord, los van IMAP creds | 2026-04-19 |
+| Auth model | Eigen Convooz-wachtwoord, los van IMAP creds | 2026-04-19 |
 | Signup | Invite-only | 2026-04-19 |
 | Contacts source | Own DB, with later option for CardDAV import | 2026-04-19 |
 | Drafts | Sync across devices when user clicks "Save draft"; "X" = discard | 2026-04-19 |
 | Search | Progressive: synced-period fast, older via IMAP SEARCH | 2026-04-19 |
 | Rich-text compose | Plain-text MVP; component-shaped for later swap | 2026-04-19 |
 | Attachments in MVP | UI present, actual storage deferred | 2026-04-19 |
-| Gmail labels | Ignored in MVP (map to ConvoTrail tags if needed later) | 2026-04-19 |
+| Gmail labels | Ignored in MVP (map to Convooz tags if needed later) | 2026-04-19 |
 | Gmail auth | OAuth2 (refresh token), not basic | 2026-04-19 |
 | iCloud auth | App-specific password | 2026-04-19 |
 | Sync mechanism | Polling, not IMAP IDLE in MVP | 2026-04-19 |

@@ -166,7 +166,7 @@ export async function registerInvitesRoutes(app: FastifyInstance) {
                RETURNING id`,
               [
                 // mail_accounts.email is the "from" / mailbox address — use
-                // the IMAP login the tester typed, NOT the ConvoTrail recovery
+                // the IMAP login the tester typed, NOT the Convooz recovery
                 // email. They are usually different (recovery is a personal
                 // backup address; IMAP login is the actual inbox).
                 userId, b.imap.user, b.display_name || null,
