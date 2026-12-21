@@ -253,7 +253,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.343"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.344"/>
 </head>
 <body>
 <div id="root">
@@ -492,7 +492,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.343"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.344"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -9427,6 +9427,10 @@ function App({userId, onSignOut}) {
     }
   }, []);
   const [searchQuery,      setSearchQuery]      = useState('');
+  // v0.0.344 — the query's words, for msgMatchesSearch. Declared here, before
+  // anything in this render calls it (v0.0.343 declared it after a first
+  // call: opening a contact hit the not-yet-set const and went blank).
+  const searchTerms = useMemo(() => parseSearchTerms(searchQuery), [searchQuery]);
   const [searchScope,      setSearchScope]      = useState('all');
   const [searchActive,     setSearchActive]     = useState(false);
   // Server-side search hits for mail older than the ~300 we cache. Fired
@@ -11859,7 +11863,8 @@ function App({userId, onSignOut}) {
   const totalR2m=new Set(messageList.filter(m=>m.revert2me&&!deletedIds.includes(m.id)&&!m.draft&&selAccounts.includes(m.accountEmail)&&!mutedIds.has(m.contactId)).map(m=>m.id+'::'+(m.contactId??''))).size;
 
   // v0.0.343 — every word of the query must match (see parseSearchTerms).
-  const searchTerms = parseSearchTerms(searchQuery);
+  // searchTerms is set up next to searchQuery (v0.0.344): msgMatchesSearch
+  // is already called above, for allContactMsgs.
   function msgMatchesSearch(m) {
     if(searchTerms.length===0) return true;
     const tags=(msgTags[m.id]||[]);
