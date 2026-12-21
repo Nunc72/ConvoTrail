@@ -6,6 +6,39 @@ A conversation-centric email client. Mail stays on IMAP (Gmail/iCloud/own);
 Convooz adds grouping per contact, tags, revert-to-me, merge/unmerge,
 and a shared-across-devices UI on top of existing mailboxes.
 
+## Openstaande punten (stand 21 dec 2026, na de sessie van 17–18 dec, v0.0.341)
+
+1. Test op de iPhone (Rik test, daarna eventueel fixen):
+   - de knop voor agenda-uitnodigingen (.ics) in een mail (v0.0.333)
+   - printen via pdf in het deelmenu
+   - naar links vegen om een mail te verwijderen in de maillijst van een contact (v0.0.339)
+2. Versturen sneller gemaakt in v0.0.336, nog niet gemeten met echte mail.
+   Na de eerstvolgende verstuurde mail de regel `[send] imap-ready= smtp= append= total=`
+   lezen in de logs (`flyctl logs -a convotrail-backend-nunc72 --no-tail`).
+3. "Sync failed" na de Sync-knop in Settings: oorzaak niet gevonden. Waarschijnlijk een
+   backend-machine die net opstart. Pas oppakken als het terugkomt, met de volledige foutmelding.
+4. Spam per contact (v0.0.339): bij de eerste ronde zijn 253 ontvangen mails van 134 oude
+   spamcontacten spam geworden. Die worden rond 16 jan 2027 definitief gewist. Rik kan er een
+   redden door vóór die datum Spam uit te vinken bij dat contact. 7 mails zijn bewust niet op de
+   server verplaatst (`flags.server_move_failed_at`), omdat de mail op de server niet klopte.
+   Die blijven ongemoeid.
+5. Beslissingen van Rik: zie hieronder (BESLISSINGEN).
+6. Mock-up (artifact "Convooz") staat nog op 0.0.335. Alleen bijwerken als Rik daarom vraagt.
+7. Supabase-rechtenwijziging (GRANT-flip, ingegaan 30 okt 2026): "wel auditen", maar niet zeker
+   dat dat is gebeurd. Even nagaan.
+8. Bewaard voor later: het encryptieplan (start bij "pak de encryptie op").
+
+BESLISSINGEN van Rik (21 dec 2026):
+- **Snooze bij nieuwe mail moet echt terugkomen** na 3, 5, 8, 13 … dagen (zelfde reeks als
+  Revert2me en concepten). Nu wordt de mail alleen als gelezen gemarkeerd en komt hij nooit
+  terug, terwijl de melding "snoozed for 3 days" zegt. NOG TE BOUWEN: vraagt een
+  database-aanpassing en backend-werk (Fly), dus bouwen waar `.env` en `flyctl` staan (de Mac).
+  Aanknopingspunten: `doSnoozeMsg` in index.html, `fibSnoozeDays`, de route
+  `backend/src/routes/r2m.ts` en de drafts-snooze (migratie 0024) als voorbeeld; bij terugkomst
+  de mail weer als ongelezen tonen.
+- **"Download all attachments" onder de bijlagen is weg** (v0.0.342). De knop Download in de
+  balk onderaan doet hetzelfde.
+
 ## Live endpoints
 
 | Thing | URL / name |

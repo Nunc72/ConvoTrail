@@ -253,7 +253,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.341"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.342"/>
 </head>
 <body>
 <div id="root">
@@ -492,7 +492,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.341"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.342"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -5369,17 +5369,8 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
                   );
                 })}
               </div>
-              {atts.length > 1 && (
-                <button onClick={()=>downloadAllAttachments(atts)} disabled={!!zipProgress}
-                  className="mt-3 flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border border-gray-200 hover:border-primary-300 hover:bg-primary-50 text-gray-700 transition-colors disabled:opacity-60">
-                  {zipProgress
-                    ? <Spinner size={12}/>
-                    : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0 text-gray-400">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-                      </svg>}
-                  <span>{zipProgress ? `Preparing ${zipProgress.done}/${zipProgress.total}…` : 'Download all attachments'}</span>
-                </button>
-              )}
+              {/* v0.0.342 — no "Download all attachments" here any more:
+                  Download in the action bar below does the same (Rik, 21 Dec). */}
             </div>
           );
         })()}
@@ -5432,7 +5423,7 @@ function MessageDetail({message,contact,isDeleted,msgTags,allTags,onReply,onRepl
           <SendAgainIcon size={mob?16:13}/>{!mob&&<span className="convooz-action-label">Send again</span>}
         </button>}
         {/* v0.0.323 — the attachments' download: one file as is, several
-            as the .zip of "Download all attachments". */}
+            as one .zip. */}
         {atts.length > 0 && (
           <button onClick={() => single ? downloadAttachment(atts[0]) : downloadAllAttachments(atts)} disabled={!!zipProgress}
             className={`${btn} bg-gray-100 hover:bg-gray-200 text-gray-700 disabled:opacity-60`}
