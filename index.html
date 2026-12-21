@@ -253,7 +253,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.342"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.343"/>
 </head>
 <body>
 <div id="root">
@@ -492,7 +492,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.342"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.343"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -6209,6 +6209,23 @@ function TagEditForm({tag, emailRoles, involvedEmails, contacts, isArchived, onS
 
 // ─── Global Search Results ───────────────────────────────────────────────────
 
+// v0.0.343 — the search box splits on spaces: a mail matches when EVERY
+// word occurs somewhere in it (any order, any part of a word), so
+// "oxilion limiet", "oxil limi" and "xilio miet" all find the same mail.
+// Words in double quotes stay together as one exact phrase (the iPhone's
+// curly quotes count too). Same rules
+// as the backend's searchTerms() (backend/src/searchTerms.ts).
+function parseSearchTerms(q) {
+  const terms = [];
+  const re = /["“”„]([^"“”„]*)["“”„]?|([^\s"“”„]+)/g;
+  let m;
+  while ((m = re.exec(q || '')) !== null) {
+    const t = (m[1] !== undefined ? m[1] : m[2]).replace(/\s+/g, ' ').trim().toLowerCase();
+    if (t && !terms.includes(t)) terms.push(t);
+  }
+  return terms.slice(0, 10);
+}
+
 const SEARCH_FILTER_TABS = [
   { label: "All",     key: "all" },
   { label: "Now",     key: "now" },
@@ -11841,22 +11858,25 @@ function App({userId, onSignOut}) {
   const totalUnread=new Set(messageList.filter(m=>!m.read&&m.dir==='in'&&!deletedIds.includes(m.id)&&!m.draft&&selAccounts.includes(m.accountEmail)&&!mutedIds.has(m.contactId)).map(m=>m.id)).size;
   const totalR2m=new Set(messageList.filter(m=>m.revert2me&&!deletedIds.includes(m.id)&&!m.draft&&selAccounts.includes(m.accountEmail)&&!mutedIds.has(m.contactId)).map(m=>m.id+'::'+(m.contactId??''))).size;
 
+  // v0.0.343 — every word of the query must match (see parseSearchTerms).
+  const searchTerms = parseSearchTerms(searchQuery);
   function msgMatchesSearch(m) {
-    if(!searchQuery) return true;
-    const q=searchQuery.toLowerCase();
+    if(searchTerms.length===0) return true;
     const tags=(msgTags[m.id]||[]);
     // v0.0.316 — To/CC/BCC look at every recipient with that role. CC and
     // BCC read m.cc / m.bcc before, which messages never have (the shape
     // carries ccList / bccList), so those two scopes never matched.
-    const anyIn=list=>(list||[]).some(e=>(e||'').toLowerCase().includes(q));
-    if(searchScope==='from')    return m.from?.toLowerCase().includes(q);
-    if(searchScope==='to')      return anyIn(m.toList&&m.toList.length?m.toList:[m.to]);
-    if(searchScope==='cc')      return anyIn(m.ccList);
-    if(searchScope==='bcc')     return anyIn(m.bccList);
-    if(searchScope==='subject') return m.subject?.toLowerCase().includes(q);
-    if(searchScope==='tag')     return tags.some(t=>t.toLowerCase().includes(q));
-    // all
-    return [m.from,m.to,m.subject,m.body,...tags].some(f=>f?.toLowerCase().includes(q));
+    const toList = m.toList&&m.toList.length?m.toList:[m.to];
+    let fields;
+    if(searchScope==='from')         fields=[m.from];
+    else if(searchScope==='to')      fields=toList;
+    else if(searchScope==='cc')      fields=m.ccList||[];
+    else if(searchScope==='bcc')     fields=m.bccList||[];
+    else if(searchScope==='subject') fields=[m.subject];
+    else if(searchScope==='tag')     fields=tags;
+    else fields=[m.from,...toList,...(m.ccList||[]),...(m.bccList||[]),m.subject,m.body,...tags]; // all
+    const hay=fields.filter(Boolean).join('\n').toLowerCase();
+    return searchTerms.every(t=>hay.includes(t));
   }
   const showMerge=selContact!==null&&mergeContact!==null&&selectedContact&&mergeContactObj;
   const showEdit=editingContact!==null&&selectedContact;

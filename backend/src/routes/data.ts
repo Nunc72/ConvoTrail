@@ -4,6 +4,7 @@ import { maybeCleanupAuditLog } from "../audit.js";
 import { sendTransientOr500 } from "../errors.js";
 import { requirePool } from "../db.js";
 import { imapSearchForUser, importContactPage } from "../imapSearch.js";
+import { searchTerms, ilikeContains, messageSearchWhere } from "../searchTerms.js";
 import { importMessageByUid, importMessagesByUids, ImapImportError } from "../sync.js";
 import { parseUserKeyHeader } from "../userCrypto.js";
 
@@ -529,24 +530,17 @@ export async function registerDataRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { q?: string; limit?: string; offset?: string; scope?: string } }>("/search", auth, async (req, reply) => {
     const q = (req.query.q || '').trim();
     if (q.length < 2) return { messages: [], hasMore: false };
+    // v0.0.343 — every word must match somewhere (see searchTerms.ts);
+    // before, the whole query was one substring, so "oxilion limiet"
+    // only found mails with those two words side by side.
+    const terms = searchTerms(q);
+    if (terms.length === 0) return { messages: [], hasMore: false };
     const limit = Math.min(Number(req.query.limit) || 50, 200);
     const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
     const pool = requirePool();
-    const pattern = `%${q}%`;
-    const recipient = (role: "to" | "cc" | "bcc" | null) =>
-      `EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(to_emails, '[]'::jsonb)) e
-                WHERE ${role ? `COALESCE(e->>'role', 'to') = '${role}' AND ` : ''}(e->>'email' ILIKE $2 OR e->>'name' ILIKE $2))`;
-    const scopeWhere: Record<string, string> = {
-      from: `(from_email ILIKE $2 OR from_name ILIKE $2)`,
-      to: recipient("to"),
-      cc: recipient("cc"),
-      bcc: recipient("bcc"),
-      subject: `subject ILIKE $2`,
-      tag: `EXISTS (SELECT 1 FROM message_tags mt JOIN tags t ON t.id = mt.tag_id
-                     WHERE mt.message_id = messages.id AND t.name ILIKE $2)`,
-    };
-    const where = scopeWhere[req.query.scope || ''] ??
-      `(subject ILIKE $2 OR body_text ILIKE $2 OR from_email ILIKE $2 OR from_name ILIKE $2 OR ${recipient(null)})`;
+    // $1 = user, $2 … = one ILIKE pattern per word, then limit / offset.
+    const where = messageSearchWhere(terms.length, req.query.scope, 2);
+    const pLimit = `$${terms.length + 2}`, pOffset = `$${terms.length + 3}`;
     try {
       const r = await pool.query(
         `SELECT id, mail_account_id, folder, uid, message_id, thread_id,
@@ -557,8 +551,8 @@ export async function registerDataRoutes(app: FastifyInstance) {
           WHERE user_id = $1
             AND ${where}
           ORDER BY date DESC NULLS LAST, id DESC
-          LIMIT $3 OFFSET $4`,
-        [req.authUser!.id, pattern, limit + 1, offset],
+          LIMIT ${pLimit} OFFSET ${pOffset}`,
+        [req.authUser!.id, ...terms.map(ilikeContains), limit + 1, offset],
       );
       const rows = rowsWithIsoDates(r.rows);
       const hasMore = rows.length > limit;

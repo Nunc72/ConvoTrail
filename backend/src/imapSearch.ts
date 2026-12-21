@@ -15,6 +15,7 @@
 import { ImapFlow, type FetchMessageObject, type MessageStructureObject } from "imapflow";
 import { requirePool } from "./db.js";
 import { decrypt } from "./crypto.js";
+import { searchTerms } from "./searchTerms.js";
 
 const PAGE = 50;
 const ACCOUNT_TIMEOUT_MS = 30_000;
@@ -134,20 +135,43 @@ type Candidate = ImapSearchHit & SortKey;
 const SCOPE_FIELD: Record<string, "from" | "to" | "cc" | "bcc" | "subject"> = {
   from: "from", to: "to", cc: "cc", bcc: "bcc", subject: "subject",
 };
-export function imapQuery(q: string, scope: string | undefined, gmail: boolean): Record<string, unknown> {
+// v0.0.343 — one query per word of the search box (see searchTerms.ts):
+// searchAccount keeps only the mails that every query finds, so all words
+// must match. Gmail gets them in one X-GM-RAW search instead, where words
+// side by side already mean "all of them" — each word quoted, so a word
+// like "OR" or "-x" is searched for, not read as an operator. Gmail only
+// matches whole words, so "oxil" doesn't find "oxilion" there; other
+// servers match any part of a word (IMAP SEARCH is a substring search).
+export function imapQuery(q: string, scope: string | undefined, gmail: boolean): ImapQuery {
   const field = SCOPE_FIELD[scope || ""];
+  const terms = searchTerms(q);
   if (gmail) {
-    if (!field) return { gmraw: q };
-    const term = q.replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
-    return { gmraw: `${field}:(${term})` };
+    const words = terms.map(t => `"${t.replace(/["()]/g, " ").replace(/\s+/g, " ").trim()}"`).join(" ");
+    return { gmraw: field ? `${field}:(${words})` : words };
   }
-  if (field) return { [field]: q };
-  return { or: [{ subject: q }, { from: q }, { to: q }, { body: q }] };
+  return terms.map(t => field
+    ? { [field]: t }
+    : { or: [{ subject: t }, { from: t }, { to: t }, { body: t }] });
+}
+
+// A single IMAP search, or several that must all match (AND).
+type ImapQuery = Record<string, unknown> | Record<string, unknown>[];
+
+// The UIDs every query of an ImapQuery finds in the open folder.
+async function searchAll(client: ImapFlow, query: ImapQuery): Promise<number[]> {
+  const queries = Array.isArray(query) ? query : [query];
+  let result: Set<number> | null = null;
+  for (const qy of queries) {
+    const found = ((await client.search(qy, { uid: true })) || []) as number[];
+    result = result === null ? new Set(found) : new Set(found.filter(u => result!.has(u)));
+    if (result.size === 0) break;
+  }
+  return result ? [...result] : [];
 }
 
 async function searchAccount(
   acc: { id: string; email: string; imap_host: string; imap_port: number; imap_user: string; imap_cred_enc: Buffer | null },
-  buildQuery: (gmail: boolean) => Record<string, unknown>,
+  buildQuery: (gmail: boolean) => ImapQuery,
   cursor: Cursor,
   excludeStored: boolean,
 ): Promise<{ account: string; hits: Candidate[]; more: boolean; error?: string }> {
@@ -180,7 +204,7 @@ async function searchAccount(
       const lock = await client.getMailboxLock(box.path, { readOnly: true });
       try {
         const uidValidity = String((client.mailbox as { uidValidity: bigint | number }).uidValidity);
-        const found = ((await client.search(query, { uid: true })) || []) as number[];
+        const found = await searchAll(client, query);
         if (found.length === 0) continue;
         const uids = [...found].sort((a, b) => b - a).slice(0, MAX_HITS_PER_FOLDER);
         let dated: SortKey[] = [];
@@ -231,7 +255,7 @@ type SearchErrors = { account: string; error: string }[];
 // timeout), newest first after the cursor.
 async function searchPage(
   userId: string,
-  buildQuery: (gmail: boolean) => Record<string, unknown>,
+  buildQuery: (gmail: boolean) => ImapQuery,
   cursor: Cursor,
   excludeStored: boolean,
 ): Promise<{ page: Candidate[]; more: boolean; errors: SearchErrors }> {
@@ -257,6 +281,7 @@ export async function imapSearchForUser(
   scope?: string,
 ): Promise<{ hits: ImapSearchHit[]; cursor: string | null; errors: SearchErrors }> {
   if (scope === "tag") return { hits: [], cursor: null, errors: [] }; // tags only exist in Convooz
+  if (searchTerms(q).length === 0) return { hits: [], cursor: null, errors: [] };
   const pool = requirePool();
   // Gmail's own search (subject, people, body — like its web search);
   // elsewhere subject/from/to/body. A scope narrows both to one field.
