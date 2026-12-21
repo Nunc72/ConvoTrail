@@ -40,15 +40,9 @@ BESLISSINGEN van Rik (21 dec 2026):
   Aanknopingspunten: `doSnoozeMsg` in index.html, `fibSnoozeDays`, de route
   `backend/src/routes/r2m.ts` en de drafts-snooze (migratie 0024) als voorbeeld; bij terugkomst
   de mail weer als ongelezen tonen.
-- **Volgende klus: Convooz ook laten werken als de app dicht is** (Rik, 21 dec 2026).
-  Nu zet Convooz spam (en verwijderde mail) alleen op de server in de spammap/prullenbak als
-  de app open is en synct: de Fly-machine slaapt (`auto_stop_machines = "suspend"`,
-  `min_machines_running = 0`) en er is geen achtergrond-sync. Doel: elke ~15 min syncen voor
-  alle accounts, zodat spam van spamcontacten hooguit een kwartier in de inbox staat (ook in
-  Mail op de iPhone). EERST de kosten bij Fly uitzoeken en aan Rik voorleggen.
-  Accounts van Rik: 2× Gmail, 2× eigen mailserver bij Oxilion (Plesk).
-  Later eventueel: Gmail-filters per spamcontact (vraagt extra Gmail-toestemming); voor
-  Plesk uitzoeken of Oxilion filters via een andere app toestaat (ManageSieve).
+- **Geen achtergrond-sync** (Rik, 21 dec 2026): spam en verwijderde mail gaan op de server pas
+  naar de spammap/prullenbak als Convooz open is en synct. Dat is genoeg: Rik gebruikt Convooz
+  dagelijks of wekelijks. Niet bouwen. (Accounts: 2× Gmail, 2× eigen mailserver bij Oxilion/Plesk.)
 - **"Download all attachments" onder de bijlagen is weg** (v0.0.342). De knop Download in de
   balk onderaan doet hetzelfde.
 
