@@ -28,6 +28,10 @@ and a shared-across-devices UI on top of existing mailboxes.
    dat dat is gebeurd. Even nagaan.
 8. Bewaard voor later: het encryptieplan (start bij "pak de encryptie op").
 
+WERKPLEK (sinds 21 dec 2026): alles gebeurt op de thuisserver in `~/projecten/Convooz`, niet meer
+op de Mac. npm en flyctl staan er (flyctl ingelogd), `backend/.env` staat er (= PRODUCTIE-database,
+nooit in git, niet zomaar een backend of migratie mee starten).
+
 BESLISSINGEN van Rik (21 dec 2026):
 - **Snooze bij nieuwe mail moet echt terugkomen** na 3, 5, 8, 13 … dagen (zelfde reeks als
   Revert2me en concepten). Nu wordt de mail alleen als gelezen gemarkeerd en komt hij nooit
@@ -36,6 +40,15 @@ BESLISSINGEN van Rik (21 dec 2026):
   Aanknopingspunten: `doSnoozeMsg` in index.html, `fibSnoozeDays`, de route
   `backend/src/routes/r2m.ts` en de drafts-snooze (migratie 0024) als voorbeeld; bij terugkomst
   de mail weer als ongelezen tonen.
+- **Volgende klus: Convooz ook laten werken als de app dicht is** (Rik, 21 dec 2026).
+  Nu zet Convooz spam (en verwijderde mail) alleen op de server in de spammap/prullenbak als
+  de app open is en synct: de Fly-machine slaapt (`auto_stop_machines = "suspend"`,
+  `min_machines_running = 0`) en er is geen achtergrond-sync. Doel: elke ~15 min syncen voor
+  alle accounts, zodat spam van spamcontacten hooguit een kwartier in de inbox staat (ook in
+  Mail op de iPhone). EERST de kosten bij Fly uitzoeken en aan Rik voorleggen.
+  Accounts van Rik: 2× Gmail, 2× eigen mailserver bij Oxilion (Plesk).
+  Later eventueel: Gmail-filters per spamcontact (vraagt extra Gmail-toestemming); voor
+  Plesk uitzoeken of Oxilion filters via een andere app toestaat (ManageSieve).
 - **"Download all attachments" onder de bijlagen is weg** (v0.0.342). De knop Download in de
   balk onderaan doet hetzelfde.
 
