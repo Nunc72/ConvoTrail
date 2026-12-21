@@ -253,7 +253,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.344"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.345"/>
 </head>
 <body>
 <div id="root">
@@ -492,7 +492,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.344"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.345"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -6924,8 +6924,9 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
               triggering the row-level collapse toggle. */}
           {!collapsed.contacts && (
             <div className="flex-1 min-w-0 flex items-center gap-1" onClick={e=>e.stopPropagation()}>
-              <input type="text" value={contactSearchQuery}
+              <input type="text" value={contactSearchQuery} enterKeyHint="search"
                 onChange={e=>setContactSearchQuery(e.target.value)}
+                onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}
                 className="flex-1 min-w-0 outline-none text-[10px] font-normal normal-case tracking-normal bg-transparent text-gray-500"/>
               {contactSearchQuery
                 ? <button onClick={()=>setContactSearchQuery('')} title="Clear search"
@@ -7097,8 +7098,9 @@ function LeftColumn({contactMeta, archivedContacts, selectedId, mergeId, onSelec
           {/* v0.0.301 — compact search with right-side 🔍/× glyph. */}
           {!collapsed.contacts && (
             <div className="flex-1 min-w-0 flex items-center gap-1">
-              <input type="text" value={contactSearchQuery}
+              <input type="text" value={contactSearchQuery} enterKeyHint="search"
                 onChange={e=>setContactSearchQuery(e.target.value)}
+                onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}
                 className="flex-1 min-w-0 outline-none text-[10px] font-normal normal-case tracking-normal bg-transparent text-gray-500"/>
               {contactSearchQuery
                 ? <button onClick={()=>setContactSearchQuery('')} title="Clear search"
@@ -12055,9 +12057,11 @@ function App({userId, onSignOut}) {
           <div className="flex-1 flex items-center justify-center min-w-0">
             <div className="flex items-center gap-1 w-full max-w-[180px] bg-gray-50 rounded-full px-2.5 py-1 border border-gray-200">
               <span className={`flex-shrink-0 transition-colors ${searchActive&&searchQuery?"text-primary-500":"text-gray-400"}`}><SearchIcon size={13}/></span>
-              <input value={searchQuery}
+              {/* v0.0.345 — enterKeyHint: the iPhone keyboard shows a blue "search"
+                  key instead of "return"; tapping it searches and closes the keyboard. */}
+              <input value={searchQuery} enterKeyHint="search"
                 onChange={e=>{setSearchQuery(e.target.value);if(!e.target.value)setSearchActive(false);}}
-                onKeyDown={e=>{if(e.key==='Enter'&&searchQuery.trim()){setSearchActive(true);setMobileCol(1);}if(e.key==='Escape'){setSearchQuery('');setSearchActive(false);}}}
+                onKeyDown={e=>{if(e.key==='Enter'&&searchQuery.trim()){setSearchActive(true);setMobileCol(1);e.currentTarget.blur();}if(e.key==='Escape'){setSearchQuery('');setSearchActive(false);}}}
                 placeholder="Search…"
                 className="flex-1 min-w-0 text-sm bg-transparent outline-none text-gray-700 placeholder-gray-300"/>
               {searchQuery&&<button onClick={()=>{setSearchQuery('');setSearchActive(false);}} className="text-gray-400 text-sm leading-none flex-shrink-0">×</button>}
@@ -12179,7 +12183,7 @@ function App({userId, onSignOut}) {
           {/* Col-2 zone: search bar */}
           <div style={{flex:`${colWidths[1]} 1 0`,minWidth:"10%",overflow:"hidden"}} className="flex items-center px-3 gap-1.5">
             <span className={`flex-shrink-0 transition-colors ${searchActive&&searchQuery?"text-primary-500":"text-gray-400"}`}><SearchIcon size={16}/></span>
-            <input value={searchQuery}
+            <input value={searchQuery} enterKeyHint="search"
               onChange={e=>{setSearchQuery(e.target.value);if(!e.target.value){setSearchActive(false);}}}
               onKeyDown={e=>{if(e.key==='Enter'&&searchQuery.trim()){setSearchActive(true);}if(e.key==='Escape'){setSearchQuery('');setSearchActive(false);}}}
               placeholder="Search…"
