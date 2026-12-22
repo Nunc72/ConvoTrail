@@ -11,8 +11,10 @@ import { decrypt } from "../crypto.js";
 import { parseUserKeyHeader, encryptForUser } from "../userCrypto.js";
 import { downloadAttachmentBytes } from "../storage.js";
 import { requirePool } from "../db.js";
-import { findJunk, moveRows } from "../serverFolders.js";
+import { deleteMessages, findJunk, moveRows } from "../serverFolders.js";
 import { setContactSpam } from "../contactSpam.js";
+
+const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 interface MessageImapRow {
   user_id: string;
@@ -470,87 +472,23 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
   // path + UID + deleted_at in one shot; if it fails (no \Trash special-
   // use, transient network, etc.) we fall back to a DB-only soft-delete
   // and let the next sync's permanent-delete detection reconcile.
+  // v0.0.346 — see deleteMessages (serverFolders.ts); also the many-at-
+  // once version, so hundreds of mails share one mail-server session.
   app.patch<{ Params: { id: string } }>("/messages/:id/delete", auth, async (req, reply) => {
     const pool = requirePool();
     const userId = req.authUser!.id;
-    const r = await pool.query<{
-      user_id: string;
-      mail_account_id: string;
-      folder: string;
-      uid: number;
-      deleted_at: Date | null;
-      imap_host: string | null;
-      imap_port: number | null;
-      imap_user: string | null;
-      imap_cred_enc: Buffer | null;
-    }>(
-      `SELECT m.user_id, m.mail_account_id, m.folder, m.uid, m.deleted_at,
-              a.imap_host, a.imap_port, a.imap_user, a.imap_cred_enc
-         FROM messages m
-         JOIN mail_accounts a ON a.id = m.mail_account_id
-        WHERE m.id = $1`,
-      [req.params.id],
-    );
-    if (r.rows.length === 0) return reply.notFound();
-    const m = r.rows[0];
-    if (m.user_id !== userId) return reply.forbidden();
-    if (m.deleted_at) return reply.code(204).send();
-
-    let newFolder = m.folder;
-    let newUid = m.uid;
-    let newValidity: string | null = null;
-    let imapMoved = false;
-    if (m.imap_host && m.imap_port && m.imap_cred_enc) {
-      const client = new ImapFlow({
-        host: m.imap_host, port: m.imap_port, secure: true,
-        auth: { user: m.imap_user || "", pass: decrypt(m.imap_cred_enc) },
-        logger: false, socketTimeout: 20_000,
-      });
-      try {
-        await client.connect();
-        const mailboxes = await client.list();
-        const trash = mailboxes.find(mb => mb.specialUse === "\\Trash");
-        // Skip the move if the message is already in Trash (idempotent
-        // retry / a Trash-row delete re-click). DB still gets touched
-        // below to refresh deleted_at.
-        if (trash && m.folder !== trash.path) {
-          const lock = await client.getMailboxLock(m.folder);
-          try {
-            const moveRes = await client.messageMove(String(m.uid), trash.path, { uid: true });
-            const destUid = moveRes && (moveRes as { uidMap?: Map<number, number> }).uidMap?.get(Number(m.uid));
-            const destValidity = moveRes ? (moveRes as { uidValidity?: bigint | number }).uidValidity : undefined;
-            if (destUid) {
-              newFolder = trash.path;
-              newUid = destUid;
-              // v0.0.337 — the row's UIDVALIDITY must be Trash's, or sync
-              // doesn't recognise the row and adds the mail a second time.
-              if (destValidity !== undefined) newValidity = destValidity.toString();
-              imapMoved = true;
-            }
-          } finally { lock.release(); }
-        }
-        await client.logout();
-      } catch (e) {
-        try { await client.logout(); } catch { /* ignore */ }
-        req.log.warn({ err: e, messageId: req.params.id }, "delete: IMAP move-to-trash failed; DB-only soft delete");
-      }
-    }
-
-    if (imapMoved) {
-      await pool.query(
-        `UPDATE messages SET deleted_at = now(), folder = $1, uid = $2,
-                uidvalidity = COALESCE($4, uidvalidity),
-                flags = COALESCE(flags, '{}'::jsonb) || jsonb_build_object('trashed_at', now())
-          WHERE id = $3`,
-        [newFolder, newUid, req.params.id, newValidity],
-      );
-    } else {
-      await pool.query(
-        `UPDATE messages SET deleted_at = now() WHERE id = $1`,
-        [req.params.id],
-      );
-    }
+    const own = await pool.query<{ user_id: string }>(`SELECT user_id FROM messages WHERE id = $1`, [req.params.id]);
+    if (own.rows.length === 0) return reply.notFound();
+    if (own.rows[0].user_id !== userId) return reply.forbidden();
+    await deleteMessages(pool, userId, [req.params.id]);
     return reply.code(204).send();
+  });
+  app.post<{ Body: { ids?: unknown } }>("/messages/delete-many", auth, async (req, reply) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    if (!ids.length || ids.length > 2000 || !ids.every(x => typeof x === "string" && UUID_RE.test(x))) {
+      return reply.badRequest("ids: 1 to 2000 message ids required");
+    }
+    return deleteMessages(requirePool(), req.authUser!.id, ids as string[]);
   });
 
   // ─── Soft-delete-as-spam: deleted_at + spam=true + mute the contact ──────

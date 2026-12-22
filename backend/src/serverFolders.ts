@@ -21,11 +21,12 @@
 // move fails is marked (flags.server_move_failed_at) and not tried again,
 // so a mail that is already gone on the server can't cost time every sync.
 // Mails auto-purged by the 2000-mail cap are Convooz-only and never moved.
-import type { ImapFlow, ListResponse } from "imapflow";
+import { ImapFlow, type ListResponse } from "imapflow";
 import type pg from "pg";
 import { markSpamFromSpamContacts } from "./contactSpam.js";
+import { decrypt } from "./crypto.js";
 
-export const MOVE_BATCH = 50;
+export const MOVE_BATCH = 200;
 export const ERASE_BATCH = 200;
 
 /** The server's spam folder: SPECIAL-USE \Junk, else a folder named Junk or Spam. */
@@ -62,6 +63,39 @@ async function verified(client: ImapFlow, rows: Row[]): Promise<{ ok: Row[]; abs
 }
 
 /**
+ * Point moved rows at their new folder / UID in one statement. A sync
+ * running at the same time may already have stored the moved mail as a
+ * new row; that copy (same UID and Message-ID) goes first, or the unique
+ * key on (account, folder, uid, uidvalidity) would refuse the update.
+ */
+async function repoint(pool: pg.Pool, done: { id: string; uid: number }[], dest: string, validity: string): Promise<void> {
+  const args = [done.map(d => d.id), done.map(d => d.uid), dest, validity];
+  const run = async () => {
+    await pool.query(
+      `DELETE FROM messages dup USING messages m, unnest($1::uuid[], $2::bigint[]) AS d(id, uid)
+        WHERE m.id = d.id AND dup.id <> m.id AND dup.mail_account_id = m.mail_account_id
+          AND dup.folder = $3 AND dup.uid = d.uid AND dup.uidvalidity = $4::bigint
+          AND dup.message_id IS NOT DISTINCT FROM m.message_id`,
+      args,
+    );
+    await pool.query(
+      `UPDATE messages m
+          SET folder = $3, uid = d.uid, uidvalidity = $4::bigint,
+              flags = COALESCE(m.flags, '{}'::jsonb) || jsonb_build_object('trashed_at', now())
+         FROM unnest($1::uuid[], $2::bigint[]) AS d(id, uid)
+        WHERE m.id = d.id`,
+      args,
+    );
+  };
+  try {
+    await run();
+  } catch (e) {
+    if ((e as { code?: string }).code !== "23505") throw e;
+    await run(); // the sync stored a copy between the two statements
+  }
+}
+
+/**
  * Move rows to `dest` on the server, folder by folder, and point each row
  * at its new folder / UID / UIDVALIDITY. Returns how many moved.
  */
@@ -82,25 +116,25 @@ export async function moveRows(client: ImapFlow, pool: pg.Pool, rows: Row[], des
         const res = list.length ? await client.messageMove(list.map(r => r.uid).join(","), dest, { uid: true }) : false;
         const map = res ? (res as { uidMap?: Map<number, number> }).uidMap : undefined;
         const validity = res ? (res as { uidValidity?: bigint | number }).uidValidity : undefined;
+        const done: { id: string; uid: number }[] = [];
         for (const r of list) {
           const newUid = map?.get(Number(r.uid));
-          if (typeof newUid === "number" && validity !== undefined) {
-            await pool.query(
-              `UPDATE messages
-                  SET folder = $1, uid = $2, uidvalidity = $3,
-                      flags = COALESCE(flags, '{}'::jsonb) || jsonb_build_object('trashed_at', now())
-                WHERE id = $4`,
-              [dest, newUid, validity.toString(), r.id],
-            );
-            moved++;
-          } else {
-            failed.push(r.id);
-          }
+          if (typeof newUid === "number" && validity !== undefined) done.push({ id: r.id, uid: newUid });
+          else failed.push(r.id);
+        }
+        // From here on these are moved: a DB error below must not mark
+        // them as failed moves.
+        list.splice(0, list.length);
+        if (done.length && validity !== undefined) {
+          await repoint(pool, done, dest, validity.toString());
+          moved += done.length;
         }
       } finally { lock.release(); }
     } catch (e) {
       console.warn(`[server-folders] move from ${folder} failed:`, e instanceof Error ? e.message : e);
-      failed.push(...list.map(r => r.id));
+      // A dropped connection says nothing about the mails: leave them
+      // unmarked, so the next sync tries again.
+      if (client.usable) failed.push(...list.map(r => r.id));
     }
     if (failed.length) {
       await pool.query(
@@ -246,4 +280,71 @@ export async function tidyServerFolders(
   if (trash && acc.retention_deleted_days) await erase("erased-trash", trash.path, acc.retention_deleted_days, false);
   if (junk && acc.retention_spam_days) await erase("erased-spam", junk.path, acc.retention_spam_days, true);
   if (done.length) console.log(`[server-folders] ${acc.id}: ${done.join(" ")}`);
+}
+
+const DELETE_BATCH = 100;
+// Stay well under Fly's 60 s idle limit on a request.
+const DELETE_BUDGET_MS = 40_000;
+
+/**
+ * v0.0.346 — delete mails by hand, one or hundreds. First all of them in
+ * the DB, then to the server's Trash: one session per account, in
+ * batches. What doesn't get moved in time (or because the server is
+ * unreachable) is moved by the next syncs (tidyServerFolders).
+ *
+ * Archived mail (flags.auto_purged, beyond the 2000-mail cap) carries
+ * deleted_at too, but isn't deleted. Before, deleting it was skipped as
+ * "already deleted" and it came back at the next refresh. The flag goes,
+ * so from here on it is an ordinary deleted mail.
+ */
+export async function deleteMessages(pool: pg.Pool, userId: string, ids: string[]): Promise<{ deleted: number; moved: number }> {
+  const marked = (await pool.query<Row & { mail_account_id: string }>(
+    `UPDATE messages
+        SET deleted_at = now(),
+            flags = (COALESCE(flags, '{}'::jsonb) - 'auto_purged') - 'server_move_failed_at'
+      WHERE user_id = $1 AND id = ANY($2::uuid[])
+        AND (deleted_at IS NULL OR COALESCE((flags->>'auto_purged')::boolean, false))
+      RETURNING ${ROW_COLS}, mail_account_id`,
+    [userId, ids],
+  )).rows;
+  if (!marked.length) return { deleted: 0, moved: 0 };
+
+  const accounts = (await pool.query<{ id: string; imap_host: string | null; imap_port: number | null; imap_user: string | null; imap_cred_enc: Buffer | null }>(
+    `SELECT id, imap_host, imap_port, imap_user, imap_cred_enc FROM mail_accounts WHERE id = ANY($1::uuid[])`,
+    [[...new Set(marked.map(r => r.mail_account_id))]],
+  )).rows;
+  const until = Date.now() + DELETE_BUDGET_MS;
+  const moved = await Promise.all(accounts.map(async acc => {
+    if (!acc.imap_host || !acc.imap_port || !acc.imap_cred_enc) return 0;
+    let client: ImapFlow | undefined;
+    try {
+      client = new ImapFlow({
+        host: acc.imap_host, port: acc.imap_port, secure: true,
+        auth: { user: acc.imap_user || "", pass: decrypt(acc.imap_cred_enc) },
+        logger: false, socketTimeout: 20_000,
+      });
+      client.on("error", () => { /* a drop also rejects the running command */ });
+      await client.connect();
+      return await moveToTrash(client, pool, marked.filter(r => r.mail_account_id === acc.id), until);
+    } catch (e) {
+      console.warn(`[delete] ${acc.id}: move to Trash failed, next sync retries:`, e instanceof Error ? e.message : e);
+      return 0;
+    } finally {
+      client?.logout().catch(() => { /* ignore */ });
+    }
+  }));
+  const total = moved.reduce((x, y) => x + y, 0);
+  if (marked.length > 1) console.log(`[delete] ${total}/${marked.length} moved to Trash`);
+  return { deleted: marked.length, moved: total };
+}
+
+export async function moveToTrash(client: ImapFlow, pool: pg.Pool, rows: Row[], until: number): Promise<number> {
+  const trash = (await client.list()).find(m => m.specialUse === "\\Trash");
+  if (!trash) return 0;
+  const todo = rows.filter(r => r.folder !== trash.path);
+  let moved = 0;
+  for (let i = 0; i < todo.length && client.usable && Date.now() < until; i += DELETE_BATCH) {
+    moved += await moveRows(client, pool, todo.slice(i, i + DELETE_BATCH), trash.path);
+  }
+  return moved;
 }

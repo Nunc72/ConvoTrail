@@ -18,7 +18,7 @@ import { decrypt } from "./crypto.js";
 import { searchTerms } from "./searchTerms.js";
 
 const PAGE = 50;
-const ACCOUNT_TIMEOUT_MS = 30_000;
+const ACCOUNT_TIMEOUT_MS = 40_000;
 const MAX_FOLDERS = 40;
 // Per folder, only the newest (by UID) this many hits are considered —
 // keeps a one-letter-ish search from fetching dates for 100k mails.
@@ -183,8 +183,14 @@ async function searchAccount(
   });
   const hits: Candidate[] = [];
   let more = false;
+  // v0.0.346 — slow searches say in the log where the time went.
+  const t0 = Date.now();
+  const steps: string[] = [];
+  const step = (name: string) => steps.push(`${name}@${Date.now() - t0}`);
+  const slow = setTimeout(() => console.warn(`[imap-search] ${acc.email} slow: ${steps.join(" ") || "connecting"}`), ACCOUNT_TIMEOUT_MS - 1000);
   try {
     await client.connect();
+    step("connected");
     const gmail = client.capabilities.has("X-GM-EXT-1");
     const boxes = await client.list();
     const allMail = boxes.find(b => b.specialUse === "\\All");
@@ -206,21 +212,25 @@ async function searchAccount(
         const uidValidity = String((client.mailbox as { uidValidity: bigint | number }).uidValidity);
         const found = await searchAll(client, query);
         if (found.length === 0) continue;
-        const uids = [...found].sort((a, b) => b - a).slice(0, MAX_HITS_PER_FOLDER);
-        let dated: SortKey[] = [];
-        for await (const m of client.fetch(uids, { internalDate: true, uid: true }, { uid: true })) {
-          dated.push({ t: m.internalDate ? new Date(m.internalDate).getTime() : 0, k: `${acc.id}|${box.path}|${m.uid}` });
-        }
+        step(`found:${found.length}`);
+        let uids = [...found].sort((a, b) => b - a).slice(0, MAX_HITS_PER_FOLDER);
         if (excludeStored) {
           // Contact trail: only what Convooz doesn't have yet, so every
-          // page brings mails the trail didn't show.
+          // page brings mails the trail didn't show. Before asking the
+          // server for dates: that is the slow part.
           const stored = new Set((await requirePool().query<{ uid: number }>(
             `SELECT uid FROM messages
               WHERE mail_account_id = $1 AND folder = $2 AND uidvalidity = $3 AND uid = ANY($4::int[])`,
             [acc.id, box.path, uidValidity, uids],
           )).rows.map(r => Number(r.uid)));
-          dated = dated.filter(d => !stored.has(Number(d.k.slice(d.k.lastIndexOf("|") + 1))));
+          uids = uids.filter(u => !stored.has(u));
+          if (uids.length === 0) continue;
         }
+        const dated: SortKey[] = [];
+        for await (const m of client.fetch(uids, { internalDate: true, uid: true }, { uid: true })) {
+          dated.push({ t: m.internalDate ? new Date(m.internalDate).getTime() : 0, k: `${acc.id}|${box.path}|${m.uid}` });
+        }
+        step(`dated:${dated.length}`);
         const { window, more: folderMore } = folderWindow(dated, cursor);
         if (folderMore) more = true;
         if (window.length === 0) continue;
@@ -238,6 +248,8 @@ async function searchAccount(
     // Keep what we already have from this account; report the rest.
     return { account: acc.email, hits, more, error: e instanceof Error ? e.message : String(e) };
   } finally {
+    clearTimeout(slow);
+    if (Date.now() - t0 > 10_000) console.log(`[imap-search] ${acc.email} took ${Date.now() - t0} ms: ${steps.join(" ")}`);
     try { await client.logout(); } catch { client.close(); }
   }
 }
@@ -327,7 +339,9 @@ export function contactQuery(emails: string[], gmail: boolean): Record<string, u
   const list = emails.slice(0, 10);
   if (gmail) {
     const term = (e: string) => e.replace(/[()"\s]/g, "");
-    return { gmraw: list.map(e => `from:(${term(e)}) OR to:(${term(e)}) OR cc:(${term(e)})`).join(" OR ") };
+    // One list per field: three conditions, not three per address.
+    const any = list.map(term).join(" OR ");
+    return { gmraw: `from:(${any}) OR to:(${any}) OR cc:(${any})` };
   }
   return { or: list.flatMap(e => [{ from: e }, { to: e }, { cc: e }]) };
 }

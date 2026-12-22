@@ -253,7 +253,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.345"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.346"/>
 </head>
 <body>
 <div id="root">
@@ -492,7 +492,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.345"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.346"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -10408,7 +10408,9 @@ function App({userId, onSignOut}) {
       const cur = trailsRef.current[contactId] || TRAIL_DEFAULT;
       patchTrail(contactId, {
         serverCursor: (r && r.cursor) || null,
-        serverDone: !(r && r.cursor),
+        // v0.0.346 — an account that couldn't be searched: keep the link,
+        // so it can be tried again.
+        serverDone: !(r && r.cursor) && !((r && r.errors) || []).length,
         // Stored rows now count as loaded, so a refresh brings them back.
         loaded: cur.loaded + rows.length,
         shown: cur.shown + rows.length,
@@ -10637,11 +10639,21 @@ function App({userId, onSignOut}) {
     setDeletedIds(prev => [...prev, ...ids]);
     if (selMsg && ids.includes(selMsg)) setSelMsg(null);
     setActionToast(ids.length === 1 ? 'Mail was deleted' : `${ids.length} mails were deleted`);
-    // A few at a time: every delete opens its own mail-server session.
-    const queue = [...ids];
-    await Promise.all([0, 1, 2].map(async () => {
-      while (queue.length) await persistDelete(queue.shift());
-    }));
+    // v0.0.346 — in one request, so they share one mail-server session.
+    for (let i = 0; i < ids.length; i += 2000) {
+      const part = ids.slice(i, i + 2000);
+      try {
+        await apiFetch('/messages/delete-many', { method: 'POST', body: JSON.stringify({ ids: part }) });
+      } catch (e) {
+        // The server marks them all before it moves them, so they may be
+        // deleted after all: let a refresh tell.
+        const set = new Set(part);
+        setDeletedIds(prev => prev.filter(x => !set.has(x)));
+        setActionToast('Delete failed: ' + e.message);
+        refreshData();
+        return;
+      }
+    }
   }
   function handleSpam(id){
     captureAlert(id);
