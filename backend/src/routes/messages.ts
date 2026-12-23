@@ -12,7 +12,7 @@ import { parseUserKeyHeader, encryptForUser } from "../userCrypto.js";
 import { downloadAttachmentBytes } from "../storage.js";
 import { requirePool } from "../db.js";
 import { deleteMessages, findJunk, moveRows } from "../serverFolders.js";
-import { setContactSpam } from "../contactSpam.js";
+import { setContactSpam, MARK_SPAM } from "../contactSpam.js";
 
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -517,10 +517,8 @@ export async function registerMessagesRoutes(app: FastifyInstance) {
     try {
       await client.query("BEGIN");
       await client.query(
-        `UPDATE messages
-            SET deleted_at = COALESCE(deleted_at, now()),
-                spam = TRUE
-          WHERE id = $1`,
+        `UPDATE messages m SET ${MARK_SPAM}
+          WHERE m.id = $1 AND COALESCE(m.spam, false) = false`,
         [req.params.id],
       );
       // Mute the contact whose email this mail came from (only for

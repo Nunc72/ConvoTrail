@@ -194,7 +194,7 @@ async function restoreRows(client: ImapFlow, pool: pg.Pool, rows: Row[], mailbox
   const allMail = mailboxes.find(m => m.specialUse === "\\All");
   const ids = rows.map(r => r.id);
   await pool.query(
-    `UPDATE messages SET flags = (COALESCE(flags, '{}'::jsonb) - 'trashed_at') WHERE id = ANY($1::uuid[]) AND folder = $2`,
+    `UPDATE messages SET flags = (COALESCE(flags, '{}'::jsonb) - 'trashed_at') - 'leaving_spam' WHERE id = ANY($1::uuid[]) AND folder = $2`,
     [ids, inbox],
   );
   if (!allMail || !moved) return moved;

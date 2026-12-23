@@ -18,6 +18,21 @@ const FROM_CONTACT = `
     SELECT 1 FROM contact_emails ce
      WHERE ce.contact_id = $2 AND LOWER(ce.email) = LOWER(m.from_email))`;
 
+// v0.0.348 — archived mail (flags.auto_purged, beyond the 2000-mail cap)
+// carries deleted_at without being deleted, and everything that works on
+// the server skips it. Reported as spam it is no longer archived: it moves
+// to the server's spam folder like the rest, its erase period starts now
+// (not at the day it was archived), and it isn't "deleted before".
+const ARCHIVED = `COALESCE((m.flags->>'auto_purged')::boolean, false)`;
+/** SET clause (messages m) that makes a mail spam. */
+export const MARK_SPAM = `
+  spam = TRUE,
+  deleted_at = CASE WHEN m.deleted_at IS NULL OR ${ARCHIVED} THEN now() ELSE m.deleted_at END,
+  flags = CASE
+    WHEN ${ARCHIVED} THEN ((m.flags - 'not_spam') - 'auto_purged') - 'server_move_failed_at'
+    WHEN m.deleted_at IS NOT NULL THEN (COALESCE(m.flags, '{}'::jsonb) - 'not_spam') || '{"deleted_before_spam": true}'::jsonb
+    ELSE COALESCE(m.flags, '{}'::jsonb) - 'not_spam' END`;
+
 /** Turn a contact's Spam status on or off, and apply it to its received mail. */
 export async function setContactSpam(db: Db, userId: string, contactId: string, on: boolean): Promise<number> {
   if (on) {
@@ -27,9 +42,7 @@ export async function setContactSpam(db: Db, userId: string, contactId: string, 
     );
     const r = await db.query(
       `UPDATE messages m
-          SET spam = TRUE, deleted_at = COALESCE(m.deleted_at, now()),
-              flags = (COALESCE(m.flags, '{}'::jsonb) - 'not_spam')
-                      || CASE WHEN m.deleted_at IS NOT NULL THEN '{"deleted_before_spam": true}'::jsonb ELSE '{}'::jsonb END
+          SET ${MARK_SPAM}
         WHERE ${FROM_CONTACT} AND m.direction = 'in' AND COALESCE(m.spam, false) = false`,
       [userId, contactId],
     );
@@ -45,7 +58,11 @@ export async function setContactSpam(db: Db, userId: string, contactId: string, 
             -- Mail the user had deleted before it became spam stays
             -- deleted (the next sync moves it to the server's Trash).
             deleted_at = CASE WHEN m.flags ? 'deleted_before_spam' THEN m.deleted_at ELSE NULL END,
-            flags = (((COALESCE(m.flags, '{}'::jsonb) - 'trashed_at') - 'server_move_failed_at') - 'not_spam') - 'deleted_before_spam'
+            flags = ((((COALESCE(m.flags, '{}'::jsonb) - 'trashed_at') - 'server_move_failed_at') - 'not_spam') - 'deleted_before_spam')
+                    -- Still in the server's spam folder: not archived
+                    -- again before sync has moved it back (restoreRows).
+                    || CASE WHEN m.flags ? 'trashed_at' AND NOT m.flags ? 'deleted_before_spam'
+                            THEN '{"leaving_spam": true}'::jsonb ELSE '{}'::jsonb END
       WHERE ${FROM_CONTACT} AND m.spam = true`,
     [userId, contactId],
   );
@@ -59,9 +76,7 @@ export async function setContactSpam(db: Db, userId: string, contactId: string, 
 export async function markSpamFromSpamContacts(db: Db, accountId: string): Promise<number> {
   const r = await db.query(
     `UPDATE messages m
-        SET spam = TRUE, deleted_at = COALESCE(m.deleted_at, now()),
-            flags = COALESCE(m.flags, '{}'::jsonb)
-                    || CASE WHEN m.deleted_at IS NOT NULL THEN '{"deleted_before_spam": true}'::jsonb ELSE '{}'::jsonb END
+        SET ${MARK_SPAM}
       WHERE m.mail_account_id = $1 AND m.direction = 'in'
         AND COALESCE(m.spam, false) = false AND m.flags->>'not_spam' IS NULL
         AND EXISTS (

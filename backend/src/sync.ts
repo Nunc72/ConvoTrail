@@ -1010,6 +1010,7 @@ export async function syncAccount(
                FROM messages m
               WHERE m.user_id = $1
                 AND m.deleted_at IS NULL
+                AND NOT COALESCE(m.flags, '{}'::jsonb) ? 'leaving_spam'
                 AND NOT EXISTS (SELECT 1 FROM message_tags mt WHERE mt.message_id = m.id)
                 AND NOT EXISTS (SELECT 1 FROM r2m_state rs WHERE rs.message_id = m.id AND rs.dismissed_at IS NULL)
               ORDER BY m.date ASC NULLS FIRST
