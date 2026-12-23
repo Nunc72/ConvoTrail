@@ -253,7 +253,7 @@
        polish change is picked up by every browser as soon as the version
        is bumped — no manual cache-busters needed. Keep ?v= here in sync
        with APP_VERSION below at every deploy. -->
-  <link rel="stylesheet" href="polish.css?v=0.0.346"/>
+  <link rel="stylesheet" href="polish.css?v=0.0.347"/>
 </head>
 <body>
 <div id="root">
@@ -492,7 +492,7 @@ window.CONVOOZ_CRYPTO = CONVOOZ_CRYPTO;
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const APP_VERSION = "0.0.346"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
+const APP_VERSION = "0.0.347"; // bumped on every deploy — keep in sync with version.json AND with the ?v= on polish.css above
 
 // ─── Backend + Supabase config ───────────────────────────────────────────────
 // Two stacks: prod (live testers) and staging (where new features land first).
@@ -5521,6 +5521,79 @@ function SwipeToDelete({enabled, onDelete, children}) {
   );
 }
 
+// v0.0.347 — Select, shared by a contact's trail and the search results:
+// tick mails, then Delete or Spam them in one go. Shift-click ticks a
+// range. pickable = the listed mails that may be ticked, in list order;
+// a new resetKey (other contact, filter or query) ends the selection.
+function usePicking(pickable, resetKey) {
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState(() => new Set());
+  const lastPick = useRef(null);
+  function stop() { setPicking(false); setPicked(new Set()); lastPick.current = null; }
+  useEffect(stop, [resetKey]);
+  function togglePick(msg, shift) {
+    const from = shift ? lastPick.current : null;
+    lastPick.current = msg.id;
+    setPicked(prev => {
+      const n = new Set(prev);
+      const on = !n.has(msg.id);
+      if (from) {
+        const a = pickable.findIndex(m => m.id === from), b = pickable.findIndex(m => m.id === msg.id);
+        if (a >= 0 && b >= 0) { for (const m of pickable.slice(Math.min(a, b), Math.max(a, b) + 1)) on ? n.add(m.id) : n.delete(m.id); return n; }
+      }
+      on ? n.add(msg.id) : n.delete(msg.id);
+      return n;
+    });
+  }
+  return {
+    picking, picked, togglePick, stop,
+    chosen: pickable.filter(m => picked.has(m.id)),
+    allPicked: pickable.length > 0 && pickable.every(m => picked.has(m.id)),
+    toggleAll: all => setPicked(all ? new Set(pickable.map(m => m.id)) : new Set()),
+    toggle: () => { const on = !picking; stop(); setPicking(on); },
+  };
+}
+function PickToggle({pick}) {
+  return (
+    <button onClick={pick.toggle}
+      className="ml-auto px-2.5 py-0.5 text-xs rounded-full text-gray-400 hover:text-gray-600">
+      {pick.picking ? 'Cancel' : 'Select'}
+    </button>
+  );
+}
+function PickBar({pick, canSpam, onDeleteMany, onSpamMany}) {
+  const {chosen, allPicked} = pick;
+  // v0.0.341 — Spam for the selection: received mail only. Like Spam on
+  // one mail, it makes the contact (and so all mail received from it) spam.
+  const spamMsgs = chosen.filter(m => m.dir === 'in' && (!canSpam || canSpam(m)));
+  const senders = new Set(spamMsgs.map(m => m.contactId || m.from)).size;
+  return (
+    <div className="mx-4 mt-3 px-3 py-2 rounded border border-gray-200 flex items-center gap-2 text-xs text-gray-600 flex-shrink-0"
+      style={{backgroundColor: 'var(--bg-card-soft)'}}>
+      <label className="flex items-center gap-1.5 cursor-pointer">
+        <input type="checkbox" checked={allPicked} onChange={() => pick.toggleAll(!allPicked)} className="accent-primary-600"/>
+        <span>All</span>
+      </label>
+      <span className="text-gray-400">{chosen.length} selected</span>
+      <div className="ml-auto flex gap-2">
+        <button disabled={!spamMsgs.length}
+          onClick={() => { onSpamMany?.(spamMsgs); pick.stop(); }}
+          title={!spamMsgs.length ? 'Select received mail to report it as spam'
+            : senders > 1 ? `Report as spam: all mail received from these ${senders} contacts becomes spam`
+            : 'Report as spam: all mail received from this contact becomes spam'}
+          className={`px-2 py-0.5 rounded font-medium ${spamMsgs.length ? 'bg-fuchsia-50 hover:bg-fuchsia-100 text-fuchsia-700' : 'bg-gray-100 text-gray-300'}`}>
+          Spam{spamMsgs.length ? ` ${spamMsgs.length}` : ''}
+        </button>
+        <button disabled={!chosen.length}
+          onClick={() => { onDeleteMany?.(chosen.map(m => m.id)); pick.stop(); }}
+          className={`px-2 py-0.5 rounded font-medium ${chosen.length ? 'bg-red-50 hover:bg-red-100 text-red-600' : 'bg-gray-100 text-gray-300'}`}>
+          Delete{chosen.length ? ` ${chosen.length}` : ''}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect,onSelectDraft,onNewMsg,onEditContact,
                        contactTags,allTags,onAddContactTag,onRemoveContactTag,
                        emailFlags,archivedContacts,onToggleFlag,
@@ -5574,63 +5647,14 @@ function ThreadColumn({contact,allMsgs,deletedIds,selectedMsgId,msgTags,onSelect
   // per Show more); the footer under the list offers the rest.
   const shownMsgs = useMemo(() => msgs.slice(0, (trail && trail.shown) || TRAIL_PAGE), [msgs, trail]);
 
-  // v0.0.339 — Select (desktop): tick mails, then Delete them in one go.
-  // Shift-click ticks a range. Not on Deleted (already deleted) or drafts.
+  // v0.0.339 — Select (desktop): see usePicking. Not on Deleted (already
+  // deleted) or drafts.
   const canPick = m => !m.draft && !deletedIds.includes(m.id);
-  const [picking, setPicking] = useState(false);
-  const [picked, setPicked] = useState(() => new Set());
-  const lastPick = useRef(null);
-  useEffect(() => { setPicking(false); setPicked(new Set()); lastPick.current = null; }, [contact && contact.id, filter]);
   const pickable = shownMsgs.filter(canPick);
-  function togglePick(msg, shift) {
-    setPicked(prev => {
-      const n = new Set(prev);
-      const on = !n.has(msg.id);
-      if (shift && lastPick.current) {
-        const a = pickable.findIndex(m => m.id === lastPick.current), b = pickable.findIndex(m => m.id === msg.id);
-        if (a >= 0 && b >= 0) { for (const m of pickable.slice(Math.min(a, b), Math.max(a, b) + 1)) on ? n.add(m.id) : n.delete(m.id); return n; }
-      }
-      on ? n.add(msg.id) : n.delete(msg.id);
-      return n;
-    });
-    lastPick.current = msg.id;
-  }
-  const allPicked = pickable.length > 0 && pickable.every(m => picked.has(m.id));
-  const selectToggle = (filter !== 'deleted' && filter !== 'draft' && pickable.length > 0 || picking) ? (
-    <button onClick={() => { setPicking(v => !v); setPicked(new Set()); }}
-      className="ml-auto px-2.5 py-0.5 text-xs rounded-full text-gray-400 hover:text-gray-600">
-      {picking ? 'Cancel' : 'Select'}
-    </button>
-  ) : null;
-  const pickBar = picking ? (
-    <div className="mx-4 mt-3 px-3 py-2 rounded border border-gray-200 flex items-center gap-2 text-xs text-gray-600 flex-shrink-0"
-      style={{backgroundColor: 'var(--bg-card-soft)'}}>
-      <label className="flex items-center gap-1.5 cursor-pointer">
-        <input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map(m => m.id)))} className="accent-primary-600"/>
-        <span>All</span>
-      </label>
-      <span className="text-gray-400">{picked.size} selected</span>
-      <div className="ml-auto flex gap-2">
-        {(() => {
-          // v0.0.341 — Spam for the selection: received mail only. Like
-          // Spam on one mail, it makes the contact (and so all mail
-          // received from it) spam.
-          const spamIds = shownMsgs.filter(m => picked.has(m.id) && m.dir === 'in').map(m => m.id);
-          return <button disabled={!spamIds.length}
-            onClick={() => { onSpamMany?.(spamIds); setPicked(new Set()); setPicking(false); }}
-            title={spamIds.length ? 'Report as spam: all mail received from this contact becomes spam' : 'Select received mail to report it as spam'}
-            className={`px-2 py-0.5 rounded font-medium ${spamIds.length ? 'bg-fuchsia-50 hover:bg-fuchsia-100 text-fuchsia-700' : 'bg-gray-100 text-gray-300'}`}>
-            Spam{spamIds.length ? ` ${spamIds.length}` : ''}
-          </button>;
-        })()}
-        <button disabled={!picked.size}
-          onClick={() => { onDeleteMany?.([...picked]); setPicked(new Set()); setPicking(false); }}
-          className={`px-2 py-0.5 rounded font-medium ${picked.size ? 'bg-red-50 hover:bg-red-100 text-red-600' : 'bg-gray-100 text-gray-300'}`}>
-          Delete{picked.size ? ` ${picked.size}` : ''}
-        </button>
-      </div>
-    </div>
-  ) : null;
+  const pick = usePicking(pickable, `${contact && contact.id}|${filter}`);
+  const {picking, picked, togglePick} = pick;
+  const selectToggle = (filter !== 'deleted' && filter !== 'draft' && pickable.length > 0 || picking) ? <PickToggle pick={pick}/> : null;
+  const pickBar = picking ? <PickBar pick={pick} onDeleteMany={onDeleteMany} onSpamMany={onSpamMany}/> : null;
 
   // Arrow up / arrow down: walk through the visible (already-filtered
   // + sorted) thread. Only fires when arrowFocus === 'mails' so the
@@ -6276,6 +6300,8 @@ function shapeSearchRow(raw, { accountEmailById, emailToContactId }) {
     hasAttachments: !!raw.has_attachments,
     attachmentsMeta: Array.isArray(raw.attachments_meta) ? raw.attachments_meta : null,
     spam: !!raw.spam,
+    // Archived rows (auto_purged) carry deleted_at too: old, not deleted.
+    deleted: !!raw.deleted_at && (!!raw.spam || !(raw.flags && raw.flags.auto_purged)),
     unsubscribeUrl: raw.unsubscribe_url || null,
     unsubscribeOneClick: !!raw.unsubscribe_one_click,
     sender: null,
@@ -6314,7 +6340,7 @@ function draftCardEmail(...lists) {
   return null;
 }
 
-function GlobalSearchResults({messages, contacts, deletedIds, msgTags, msgMatchesSearch, selectedMsgId, onSelectMsg, onSelectDraft, serverHits=[], serverSearching=false, serverHasMore=false, serverLoadingMore=false, onServerLoadMore, imap=IMAP_SEARCH_IDLE, onImapSearch, onImapMore, onOpenImapHit, canSearchServers=true}) {
+function GlobalSearchResults({messages, contacts, deletedIds, msgTags, msgMatchesSearch, selectedMsgId, onSelectMsg, onSelectDraft, serverHits=[], serverSearching=false, serverHasMore=false, serverLoadingMore=false, onServerLoadMore, imap=IMAP_SEARCH_IDLE, onImapSearch, onImapMore, onOpenImapHit, canSearchServers=true, queryKey='', myEmails=[], onDeleteMany, onSpamMany}) {
   const [filter, setFilter] = useState('all');
 
   const filtered = useMemo(()=>{
@@ -6393,6 +6419,7 @@ function GlobalSearchResults({messages, contacts, deletedIds, msgTags, msgMatche
           dir: h.direction,
           subject: h.subject || '(no subject)',
           from: h.from.name || h.from.email,
+          fromEmail: h.from.email,
           contactId: emailToContact.get((other || '').toLowerCase()) ?? null,
           date: h.date,
           read: h.seen,
@@ -6409,6 +6436,17 @@ function GlobalSearchResults({messages, contacts, deletedIds, msgTags, msgMatche
         : true);
   },[imap,filtered,olderHits,contacts,filter]);
 
+  // v0.0.347 — Select, as in a contact's trail. A mail that only exists on
+  // the mail server (never stored in Convooz) can't be ticked. Mail from
+  // one of the user's own addresses is never reported as spam.
+  const canPick = m => !m.draft && !deletedIds.includes(m.id) && !(m.imapHit && !m.imapHit.dbId);
+  const pickable = [...filtered, ...olderHits, ...imapRows].filter(canPick);
+  const pick = usePicking(pickable, `${queryKey}|${filter}`);
+  const canSpam = m => !myEmails.includes((m.fromEmail || m.from || '').toLowerCase());
+  const rowPick = msg => pick.picking
+    ? { on: pick.picked.has(msg.id), toggle: canPick(msg) ? e => pick.togglePick(msg, e.shiftKey) : null }
+    : null;
+
   return (
     <div className="flex flex-col h-full bg-white">
       {/* Filter bar */}
@@ -6422,19 +6460,21 @@ function GlobalSearchResults({messages, contacts, deletedIds, msgTags, msgMatche
           return <button key={k} onClick={()=>setFilter(k)}
             className={`convooz-thread-filter-tab px-2.5 py-0.5 text-xs rounded-full transition-colors ${style}`}>{label}</button>;
         })}
+        {(pickable.length > 0 || pick.picking) && <PickToggle pick={pick}/>}
       </div>
+      {pick.picking && <PickBar pick={pick} canSpam={canSpam} onDeleteMany={onDeleteMany} onSpamMany={onSpamMany}/>}
       {/* Results list */}
       <div className="flex-1 overflow-y-auto scroll">
         {filtered.length===0 && olderHits.length===0 && !serverSearching && !serverHasMore && !(imap.active && (imap.loading || imapRows.length>0)) &&
           <div className="text-center text-gray-300 text-sm mt-10">No results</div>}
-        {filtered.map(msg => renderSearchRow({msg, contacts, deletedIds, selectedMsgId, onSelectMsg, onSelectDraft}))}
+        {filtered.map(msg => renderSearchRow({msg, pick: rowPick(msg), contacts, deletedIds, selectedMsgId, onSelectMsg, onSelectDraft}))}
         {(olderHits.length>0 || serverSearching || serverHasMore) && (
           <div className="px-3 py-2 border-b border-gray-100 bg-gray-50 flex items-center gap-2">
             <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Older mail</span>
             {serverSearching && <Spinner size={10}/>}
           </div>
         )}
-        {olderHits.map(msg => renderSearchRow({msg, contacts, deletedIds, selectedMsgId, onSelectMsg, onSelectDraft}))}
+        {olderHits.map(msg => renderSearchRow({msg, pick: rowPick(msg), contacts, deletedIds, selectedMsgId, onSelectMsg, onSelectDraft}))}
         {/* v0.0.314 — next 50 server hits; the server says whether more exist. */}
         {serverHasMore && !serverSearching && (
           <div className="px-4 py-3 text-center">
@@ -6452,7 +6492,7 @@ function GlobalSearchResults({messages, contacts, deletedIds, msgTags, msgMatche
             {(imap.loading || imap.opening) && <Spinner size={10}/>}
           </div>
         )}
-        {imapRows.map(msg => renderSearchRow({msg, contacts, deletedIds, selectedMsgId, onSelectMsg: () => onOpenImapHit?.(msg.imapHit), onSelectDraft}))}
+        {imapRows.map(msg => renderSearchRow({msg, pick: rowPick(msg), contacts, deletedIds, selectedMsgId, onSelectMsg: () => onOpenImapHit?.(msg.imapHit), onSelectDraft}))}
         {imap.active && (imap.errors || []).map((er, i) => (
           <div key={'imap-err-' + i} className="px-4 py-2 text-xs text-red-500">
             Couldn't search {er.account || 'the mail servers'}: {er.error}
@@ -6489,7 +6529,7 @@ function GlobalSearchResults({messages, contacts, deletedIds, msgTags, msgMatche
 
 // Single mail-row used in both the client-side and server-side search
 // result lists. Extracted so the two sections stay visually identical.
-function renderSearchRow({msg, contacts, deletedIds, selectedMsgId, onSelectMsg, onSelectDraft}) {
+function renderSearchRow({msg, pick, contacts, deletedIds, selectedMsgId, onSelectMsg, onSelectDraft}) {
   const contact = contacts.find(c => c.id === msg.contactId);
   const isDraft = !!msg.draft;
   const isOut = msg.dir==='out' || isDraft;
@@ -6498,10 +6538,12 @@ function renderSearchRow({msg, contacts, deletedIds, selectedMsgId, onSelectMsg,
   const isSel = msg.id === selectedMsgId;
   const isDel = deletedIds.includes(msg.id);
   return (
-    <div key={msg.id} onClick={()=>isDraft?onSelectDraft(msg):onSelectMsg(msg.id)}
-      className={`${isOut?"pl-10":"pl-4"} pr-4 py-2.5 border-b border-gray-100 cursor-pointer hover:bg-gray-50 transition-colors
-        ${isSel?"bg-primary-50 border-l-2 border-l-primary-400":""}
+    <div key={msg.id} onClick={e=>pick&&pick.toggle?pick.toggle(e):isDraft?onSelectDraft(msg):onSelectMsg(msg.id)}
+      className={`${pick?(isOut?"pl-14":"pl-9"):(isOut?"pl-10":"pl-4")} ${pick?"relative select-none":""} pr-4 py-2.5 border-b border-gray-100 cursor-pointer hover:bg-gray-50 transition-colors
+        ${pick?(pick.on?"bg-primary-50":""):isSel?"bg-primary-50 border-l-2 border-l-primary-400":""}
         ${isDel?"opacity-50":""}`}>
+      {pick&&pick.toggle&&<input type="checkbox" checked={pick.on} readOnly
+        className="accent-primary-600 absolute pointer-events-none" style={{left:14,top:14}}/>}
       <div className="flex items-center justify-between gap-1 mb-0.5">
         <div className="flex items-center gap-2 min-w-0">
           {rowContact && <Avatar contact={rowContact} size={20}/>}
@@ -9498,10 +9540,27 @@ function App({userId, onSignOut}) {
       setServerLoadingMore(false);
     }
   }
+  // v0.0.347 — what the user did here to a mail since the search rows were
+  // fetched: id → 'deleted' | 'spam' | 'ok' (recovered). Wins over the row.
+  const [searchMarks, setSearchMarks] = useState({});
+  function markForSearch(ids, mark) {
+    setSearchMarks(prev => { const n = { ...prev }; for (const id of ids) n[id] = mark; return n; });
+  }
   const serverHits = useMemo(() => {
     const maps = searchShapeMaps(mailAccounts, contactList);
-    return serverRows.map(raw => shapeSearchRow(raw, maps)).filter(m => m.contactId !== null);
-  }, [serverRows, mailAccounts, contactList]);
+    return serverRows.map(raw => {
+      const m = shapeSearchRow(raw, maps), mark = searchMarks[raw.id];
+      return mark ? { ...m, deleted: mark !== 'ok', spam: mark === 'spam' } : m;
+    }).filter(m => m.contactId !== null);
+  }, [serverRows, searchMarks, mailAccounts, contactList]);
+  // Deleted mail as the search results see it: deletedIds only knows the
+  // newest 500 after a refresh, search goes further back.
+  const searchDeletedIds = useMemo(() => {
+    const s = new Set(deletedIds);
+    for (const m of serverHits) if (m.deleted) s.add(m.id);
+    for (const id in searchMarks) if (searchMarks[id] !== 'ok') s.add(id);
+    return [...s];
+  }, [deletedIds, serverHits, searchMarks]);
   // v0.0.315 — "Search mail servers": straight from IMAP (backend
   // imapSearch.ts), only on request — it takes seconds, not milliseconds.
   // Reset whenever the query changes (see the /search effect above).
@@ -10535,6 +10594,7 @@ function App({userId, onSignOut}) {
     return apiFetch(`/messages/${id}/delete`, { method:'PATCH' })
       .catch(e => {
         setDeletedIds(prev=>prev.filter(x=>x!==id));
+        markForSearch([id], 'ok');
         setActionToast('Delete failed: ' + e.message);
       });
   }
@@ -10542,6 +10602,7 @@ function App({userId, onSignOut}) {
     return apiFetch(`/messages/${id}/recover`, { method:'PATCH' })
       .catch(e => {
         setDeletedIds(prev=>[...prev,id]);
+        markForSearch([id], 'deleted');
         setActionToast('Recover failed: ' + e.message);
       });
   }
@@ -10570,6 +10631,7 @@ function App({userId, onSignOut}) {
     captureAlert(id);
     const {id:nid,alwaysGo,switchTab}=getDestination(id,'delete');
     setDeletedIds(prev=>[...prev,id]);
+    markForSearch([id], 'deleted');
     navigateTo(nid,alwaysGo,'fade-fast');
     setActionToast('Mail was deleted');
     persistDelete(id);
@@ -10593,6 +10655,7 @@ function App({userId, onSignOut}) {
     });
   }
   function handleRecover(id){
+    markForSearch([id], 'ok');
     setDeletedIds(prev=>prev.filter(x=>x!==id));
     setMessageList(prev=>prev.map(m=>m.id===id&&m.spam?{...m,spam:false}:m));
     persistRecover(id);
@@ -10614,22 +10677,35 @@ function App({userId, onSignOut}) {
   // v0.0.341 — Spam for several received mails at once (desktop
   // selection). Each one's contact becomes spam, so all mail received
   // from it does too (backend/src/contactSpam.ts).
-  async function handleSpamMany(ids){
-    const msgs = messageList.filter(m => ids.includes(m.id) && m.dir === 'in' && !m.draft);
+  async function handleSpamMany(msgs){
+    msgs = msgs.filter(m => m.dir === 'in' && !m.draft);
     if (!msgs.length) return;
-    const set = new Set(msgs.map(m => m.id));
     const contactIds = [...new Set(msgs.map(m => m.contactId).filter(Boolean))];
+    // From search the mails may not be in messageList, so take the search
+    // rows of the same contacts along.
+    const set = new Set([...msgs, ...serverHits.filter(m => m.dir === 'in' && contactIds.includes(m.contactId))].map(m => m.id));
+    markForSearch(set, 'spam');
     setDeletedIds(prev => [...prev, ...[...set].filter(x => !prev.includes(x))]);
     setMessageList(prev => prev.map(m => set.has(m.id) ? { ...m, spam: true } : m));
     setContactList(prev => prev.map(c => contactIds.includes(c.id) ? { ...c, isMuted: true, muteReason: 'spam' } : c));
     contactIds.forEach(cid => applyContactSpamLocally(cid, true));
     if (selMsg && set.has(selMsg)) setSelMsg(null);
-    setActionToast('Reported as spam · all mail from this contact is spam now');
+    // v0.0.347 — one report per sender: the backend marks all of the
+    // contact's received mail with it, and sync moves it on the server.
+    const bySender = new Map();
+    for (const m of msgs) { const k = m.contactId || m.fromEmail || m.from; if (!bySender.has(k)) bySender.set(k, m.id); }
+    setActionToast(bySender.size > 1
+      ? `Reported as spam · all mail from these ${bySender.size} contacts is spam now`
+      : 'Reported as spam · all mail from this contact is spam now');
     let failed = 0;
-    for (const id of set) {
+    for (const id of bySender.values()) {
       try { await apiFetch(`/messages/${id}/spam`, { method: 'PATCH' }); } catch { failed++; }
     }
-    if (failed) { setActionToast(`Spam-report failed for ${failed} mail${failed > 1 ? 's' : ''}`); refreshData(); }
+    if (failed) {
+      setSearchMarks(prev => { const n = { ...prev }; for (const id of set) delete n[id]; return n; });
+      setActionToast(`Spam-report failed for ${failed} contact${failed > 1 ? 's' : ''}`);
+      refreshData();
+    }
   }
   // v0.0.339 — Delete for several mails at once (selection on desktop,
   // swipe on mobile). Always the plain delete: no per-thread question.
@@ -10637,6 +10713,7 @@ function App({userId, onSignOut}) {
     ids = ids.filter(id => !deletedIds.includes(id));
     if (!ids.length) return;
     setDeletedIds(prev => [...prev, ...ids]);
+    markForSearch(ids, 'deleted');
     if (selMsg && ids.includes(selMsg)) setSelMsg(null);
     setActionToast(ids.length === 1 ? 'Mail was deleted' : `${ids.length} mails were deleted`);
     // v0.0.346 — in one request, so they share one mail-server session.
@@ -10647,8 +10724,9 @@ function App({userId, onSignOut}) {
       } catch (e) {
         // The server marks them all before it moves them, so they may be
         // deleted after all: let a refresh tell.
-        const set = new Set(part);
+        const set = new Set(ids.slice(i)); // this part and the ones not sent yet
         setDeletedIds(prev => prev.filter(x => !set.has(x)));
+        setSearchMarks(prev => { const n = { ...prev }; for (const id of ids.slice(i)) delete n[id]; return n; });
         setActionToast('Delete failed: ' + e.message);
         refreshData();
         return;
@@ -10664,6 +10742,7 @@ function App({userId, onSignOut}) {
     // muteReason='spam' so the contact list shows a "Spam" badge.
     const msg = messageList.find(m => m.id === id);
     setDeletedIds(prev=>[...prev,id]);
+    markForSearch([id], 'spam');
     setMessageList(prev=>prev.map(m=>m.id===id?{...m,spam:true}:m));
     if (msg && msg.contactId) {
       setContactList(prev => prev.map(c =>
@@ -10677,6 +10756,7 @@ function App({userId, onSignOut}) {
     // transaction. On failure, revert all three local flips.
     apiFetch(`/messages/${id}/spam`, { method: 'PATCH' }).catch(e => {
       setDeletedIds(prev=>prev.filter(x=>x!==id));
+      markForSearch([id], 'ok');
       setMessageList(prev=>prev.map(m=>m.id===id?{...m,spam:false}:m));
       if (msg && msg.contactId) {
         setContactList(prev => prev.map(c =>
@@ -11903,7 +11983,9 @@ function App({userId, onSignOut}) {
   // Middle column content
   let col2;
   if(searchActive&&searchQuery){
-    col2=<GlobalSearchResults messages={messageList} contacts={contactList} deletedIds={deletedIds}
+    col2=<GlobalSearchResults messages={messageList} contacts={contactList} deletedIds={searchDeletedIds}
+      queryKey={searchScope+'|'+searchQuery.trim()} myEmails={mailAccounts.map(a=>(a.email||'').toLowerCase())}
+      onDeleteMany={handleDeleteMany} onSpamMany={handleSpamMany}
       msgTags={msgTags} msgMatchesSearch={msgMatchesSearch}
       serverHits={serverHits} serverSearching={serverSearching}
       serverHasMore={serverHasMore} serverLoadingMore={serverLoadingMore} onServerLoadMore={loadMoreServerHits}
@@ -11925,6 +12007,7 @@ function App({userId, onSignOut}) {
               if (prev.some(m => m.id + '::' + m.contactId === key)) return prev;
               return [...prev, hit];
             });
+            if (searchDeletedIds.includes(id)) setDeletedIds(prev => prev.includes(id) ? prev : [...prev, id]);
           }
         }
         handleSelectMsg(id);
